@@ -57,10 +57,15 @@ fills the worktree arguments (see below).
   `node .gitnexus/run.cjs analyze --index-only`. No `.gitnexus/run.cjs` yet?
   Run `npx gitnexus analyze --index-only` (if npm 11 crashes, run
   `npm i -g gitnexus`, see GitNexus #1939).
-- Do not run `analyze` inside a linked worktree. It registers a second index
-  under the same name. Lookups by that name then fail with "Multiple
-  registered repos match", and the extra index goes stale. To remove it, run
-  `gitnexus clean --force` in that worktree.
+- Do not run `analyze` inside a linked worktree under the default name. It
+  registers a second index under the main checkout's name. Lookups by that
+  name then fail with "Multiple registered repos match", and the extra index
+  goes stale. To remove it, run `gitnexus clean --force` in that worktree.
+- A worktree that needs an index of its own code (the awesomeness loop and
+  each of its lanes) gets a name of its own:
+  `gitnexus analyze --index-only --name <main checkout>@<worktree>`. Lookups by
+  each name then work, and `-r <worktree path>` reaches that index. Before you
+  remove such a worktree, run `gitnexus remove --force <worktree path>`.
 - Keep the quiet point. A background `analyze` was suspected of dropping
   freshly staged files and of restarting a file-watching dev server
   (`yarn start`). Upstream could not reproduce it (GitNexus #2906).
@@ -81,10 +86,18 @@ files in a linked worktree.
   every change in the worktree.
 - The `gitnexus-scope.cjs` PreToolUse hook fills a missing `repo` and, for
   `detect_changes` in a linked worktree, a missing `worktree`. It never
-  replaces a value that the call already has.
+  replaces a value that the call already has. It fills `repo` with the first
+  of these that applies:
+  1. The checkout of the awesomeness-loop cycle that this session runs.
+     `state.py lock` records it.
+  2. A linked worktree with its own index.
+  3. The main checkout.
+
+  When two cycles of one session run, it fills nothing and asks for `repo`.
 - `query`, `context` and `impact` describe the main checkout at its indexed
   commit. `list_repos` shows that commit and how far it is behind. For a
-  symbol that your branch adds or changes, read the source.
+  symbol that your branch adds or changes, read the source. A worktree with
+  an index of its own is the exception: pass its path as `repo`.
 - `detect_changes` maps changed lines to symbols through that same index. A
   stale index can name the wrong symbol, so reindex the main checkout before
   a review that depends on exact symbols.

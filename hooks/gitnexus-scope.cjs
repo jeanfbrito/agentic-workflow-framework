@@ -6,10 +6,20 @@
 // fails in two ways: a session started inside the worktree gets "Multiple
 // repositories indexed", and a session started in the main checkout diffs
 // the main checkout and misses every worktree change. This hook fills in a
-// missing `repo` (the main checkout path) and, for `detect_changes`, a
-// missing `worktree` (only when `repo` is this project). It never overrides a value that the call already has.
+// missing `repo` and, for `detect_changes`, a missing `worktree`. It never
+// overrides a value that the call already has.
+//
+// The `repo` it fills, in this order:
+// 1. The checkout of the awesomeness-loop cycle that this agent session runs.
+//    `state.py lock` writes it to $GITNEXUS_SCOPE_DIR/<agent pid>.json as
+//    {lock file: checkout}. A mark counts only while its lock file exists and
+//    names this agent pid. Two marks (two lanes) fill nothing: the call must
+//    name its repo.
+// 2. A linked worktree that has its own index (`.gitnexus/`): that worktree.
+// 3. The main checkout, when it has an index.
 const { spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const REPO_TOOLS = new Set([
@@ -28,6 +38,7 @@ const REPO_TOOLS = new Set([
   'api_impact',
   'trace',
 ]);
+const AGENT_NAMES = new Set(['grok', 'claude', 'codex']); // the same list as state.py AGENT_NAMES
 
 const readGitPaths = (cwd) => {
   const env = { ...process.env };
@@ -51,50 +62,99 @@ const readGitPaths = (cwd) => {
   return { toplevel, gitDir, commonDir };
 };
 
+// The agent process (claude, codex, grok) above this hook, found the same way as state.py agent_pid().
+const agentPid = () => {
+  let pid = process.ppid;
+  for (let i = 0; i < 12 && pid > 1; i += 1) {
+    const result = spawnSync('ps', ['-o', 'ppid=,comm=', '-p', String(pid)], {
+      encoding: 'utf-8',
+      timeout: 1000,
+    });
+    const match = (result.stdout || '').trim().match(/^(\d+)\s+(.+)$/);
+    if (!match) return null;
+    if (AGENT_NAMES.has(path.basename(match[2].trim()).toLowerCase())) return pid;
+    pid = Number(match[1]);
+  }
+  return null;
+};
+
+const activeCheckouts = () => {
+  const pid = agentPid();
+  if (!pid) return [];
+  const folder =
+    process.env.GITNEXUS_SCOPE_DIR || path.join(os.homedir(), '.local', 'state', 'gitnexus-scope');
+  let marks;
+  try {
+    marks = JSON.parse(fs.readFileSync(path.join(folder, `${pid}.json`), 'utf-8'));
+  } catch {
+    return [];
+  }
+  return Object.entries(marks || {})
+    .filter(([lock, checkout]) => {
+      try {
+        return (
+          JSON.parse(fs.readFileSync(lock, 'utf-8')).agent_pid === pid &&
+          fs.existsSync(path.join(checkout, '.gitnexus'))
+        );
+      } catch {
+        return false;
+      }
+    })
+    .map(([, checkout]) => checkout);
+};
+
 const scope = (input) => {
   const tool = (input.tool_name || '').replace(/^mcp__gitnexus__/, '');
   const toolInput = input.tool_input || {};
   if (!REPO_TOOLS.has(tool)) return null;
   if (!input.cwd || !path.isAbsolute(input.cwd)) return null;
 
-  const git = readGitPaths(input.cwd);
-  if (!git || path.basename(git.commonDir) !== '.git') return null;
-
-  const mainCheckout = path.dirname(git.commonDir);
-  const inLinkedWorktree = path.resolve(git.gitDir) !== path.resolve(git.commonDir);
   const added = {};
-
-  if (!toolInput.repo && fs.existsSync(path.join(mainCheckout, '.gitnexus'))) {
-    added.repo = mainCheckout;
-  }
-  const repoIsThisProject =
-    !toolInput.repo ||
-    path.resolve(toolInput.repo) === mainCheckout ||
-    toolInput.repo === path.basename(mainCheckout);
-  if (
-    tool === 'detect_changes' &&
-    !toolInput.worktree &&
-    inLinkedWorktree &&
-    repoIsThisProject
-  ) {
-    added.worktree = git.toplevel;
-  }
-  if (Object.keys(added).length === 0) return null;
-
-  const notes = Object.entries(added).map(([key, value]) => `${key}=${value}`);
-  const context = [`GitNexus scope hook added ${notes.join(', ')}.`];
-  if (inLinkedWorktree) {
+  const context = [];
+  const active = toolInput.repo ? [] : [...new Set(activeCheckouts())];
+  if (active.length === 1) {
+    added.repo = active[0];
+    if (tool === 'detect_changes' && !toolInput.worktree) added.worktree = active[0];
+    context.push(`The awesomeness-loop cycle of this session works in ${active[0]}.`);
+  } else if (active.length > 1) {
     context.push(
-      'The graph index describes the main checkout at its indexed commit, not this worktree. Read the source for symbols that this branch changed.'
+      `Cycles of this session work in ${active.join(' and ')}. Pass repo: the path of the checkout that this call is about.`
     );
   }
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      updatedInput: { ...toolInput, ...added },
-      additionalContext: context.join(' '),
-    },
-  };
+
+  const git = readGitPaths(input.cwd);
+  if (!added.repo && active.length <= 1 && git && path.basename(git.commonDir) === '.git') {
+    const mainCheckout = path.dirname(git.commonDir);
+    const inLinkedWorktree = path.resolve(git.gitDir) !== path.resolve(git.commonDir);
+    const ownIndex = inLinkedWorktree && fs.existsSync(path.join(git.toplevel, '.gitnexus'));
+    if (!toolInput.repo && ownIndex) {
+      added.repo = git.toplevel;
+      if (tool === 'detect_changes' && !toolInput.worktree) added.worktree = git.toplevel;
+    } else {
+      if (!toolInput.repo && fs.existsSync(path.join(mainCheckout, '.gitnexus'))) {
+        added.repo = mainCheckout;
+      }
+      const repoIsThisProject =
+        !toolInput.repo ||
+        path.resolve(toolInput.repo) === mainCheckout ||
+        toolInput.repo === path.basename(mainCheckout);
+      if (tool === 'detect_changes' && !toolInput.worktree && inLinkedWorktree && repoIsThisProject) {
+        added.worktree = git.toplevel;
+      }
+      if (inLinkedWorktree && !ownIndex && Object.keys(added).length) {
+        context.push(
+          'The graph index describes the main checkout at its indexed commit, not this worktree. Read the source for symbols that this branch changed.'
+        );
+      }
+    }
+  }
+  if (Object.keys(added).length === 0 && context.length === 0) return null;
+
+  const notes = Object.entries(added).map(([key, value]) => `${key}=${value}`);
+  if (notes.length) context.unshift(`GitNexus scope hook added ${notes.join(', ')}.`);
+  const output = { hookEventName: 'PreToolUse', additionalContext: context.join(' ') };
+  if (notes.length) output.updatedInput = { ...toolInput, ...added };
+  return { hookSpecificOutput: output };
 };
 
 let raw = '';

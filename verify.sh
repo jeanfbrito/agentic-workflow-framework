@@ -234,6 +234,11 @@ if python3 -m unittest "$SCRIPT_DIR/skills/harness-leak-review/tests/test_harnes
 else
   check "harness-leak scanner: unit tests pass" "$FAIL"
 fi
+if python3 -m unittest "$SCRIPT_DIR/hooks/tests/test_gitnexus_scope.py" >/dev/null 2>&1; then
+  check "gitnexus-scope hook: unit tests pass" "$PASS"
+else
+  check "gitnexus-scope hook: unit tests pass" "$FAIL"
+fi
 if grep -q 'harness_leaks.py --hook' ~/.claude/settings.json 2>/dev/null; then
   check "settings.json contains the harness-leak hook" "$PASS"
 else
