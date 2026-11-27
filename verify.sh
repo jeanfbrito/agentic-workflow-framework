@@ -194,6 +194,30 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Check 5b2 -- push-run advisor: before a git push, it lists the queued or
+# running CI runs of the branch. The first case is the real one: a test-only
+# push cancelled a queued signed macOS build.
+# ---------------------------------------------------------------------------
+
+PRA_RUNS='[{"databaseId":44414726503,"workflowName":"Build pull request artifacts","status":"queued","headSha":"280a52a42aa"},{"databaseId":1,"workflowName":"Validate pull request","status":"completed","headSha":"280a52a42aa"}]'
+pra() { PUSH_ADVISOR_RUNS_JSON="$1" bash "$SCRIPT_DIR/hooks/push-run-advisor.sh" 2>/dev/null; }
+PRA_CWD=$(printf '{"cwd":"%s","tool_input":{"command":"%%s"}}' "$SCRIPT_DIR")
+PRA_REAL=$(printf "$PRA_CWD" 'git add x \u0026\u0026 git commit -qm y \u0026\u0026 git push -q' | pra "$PRA_RUNS")
+PRA_DONE=$(printf "$PRA_CWD" 'git push' | pra '[{"databaseId":1,"workflowName":"W","status":"completed","headSha":"abc"}]')
+PRA_SUB=$(printf '{"agent_id":"a1","cwd":"%s","tool_input":{"command":"git push"}}' "$SCRIPT_DIR" | pra "$PRA_RUNS")
+PRA_OTHER=$(printf "$PRA_CWD" 'git status' | pra "$PRA_RUNS")
+if echo "$PRA_REAL" | grep -q 'push-run:.*#44414726503 (queued' && ! echo "$PRA_REAL" | grep -q '#1 '; then
+  check "push-run advisor: a push lists the queued build and not the finished run" "$PASS"
+else
+  check "push-run advisor: a push lists the queued build and not the finished run" "$FAIL"
+fi
+if [ -z "$PRA_DONE$PRA_SUB$PRA_OTHER" ]; then
+  check "push-run advisor: no active run, subagent and non-push commands stay silent" "$PASS"
+else
+  check "push-run advisor: no active run, subagent and non-push commands stay silent" "$FAIL"
+fi
+
+# ---------------------------------------------------------------------------
 # Check 5c -- GitNexus scope hook: in a linked worktree it fills a missing
 # repo and, for detect_changes, a missing worktree. It keeps values that the
 # call already has, and it stays silent in a repo without a .gitnexus index.

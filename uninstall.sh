@@ -83,6 +83,7 @@ remove_file ~/.claude/hooks/stop-ledger-audit.sh
 remove_file ~/.claude/hooks/ledger-append.sh
 remove_file ~/.claude/hooks/skill-review-nudge.sh
 remove_file ~/.claude/hooks/test-run-advisor.sh
+remove_file ~/.claude/hooks/push-run-advisor.sh
 remove_file ~/.claude/hooks/gitnexus-scope.cjs
 remove_file ~/.claude/hooks/struggle-advisor.sh
 remove_file ~/.claude/hooks/agentic-python.sh
@@ -239,6 +240,7 @@ if "UserPromptSubmit" in hooks:
 if "PreToolUse" in hooks:
     before = len(hooks["PreToolUse"])
     hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "test-run-advisor.sh")
+    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "push-run-advisor.sh")
     hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "gitnexus-scope.cjs")
     hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "harness_leaks.py")
     if len(hooks["PreToolUse"]) != before:
