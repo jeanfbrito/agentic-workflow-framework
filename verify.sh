@@ -201,11 +201,11 @@ fi
 
 PRA_RUNS='[{"databaseId":44414726503,"workflowName":"Build pull request artifacts","status":"queued","headSha":"280a52a42aa"},{"databaseId":1,"workflowName":"Validate pull request","status":"completed","headSha":"280a52a42aa"}]'
 pra() { PUSH_ADVISOR_RUNS_JSON="$1" bash "$SCRIPT_DIR/hooks/push-run-advisor.sh" 2>/dev/null; }
-PRA_CWD=$(printf '{"cwd":"%s","tool_input":{"command":"%%s"}}' "$SCRIPT_DIR")
-PRA_REAL=$(printf "$PRA_CWD" 'git add x \u0026\u0026 git commit -qm y \u0026\u0026 git push -q' | pra "$PRA_RUNS")
-PRA_DONE=$(printf "$PRA_CWD" 'git push' | pra '[{"databaseId":1,"workflowName":"W","status":"completed","headSha":"abc"}]')
+pra_input() { printf '{"cwd":"%s","tool_input":{"command":"%s"}}' "$SCRIPT_DIR" "$1"; }
+PRA_REAL=$(pra_input 'git add x \u0026\u0026 git commit -qm y \u0026\u0026 git push -q' | pra "$PRA_RUNS")
+PRA_DONE=$(pra_input 'git push' | pra '[{"databaseId":1,"workflowName":"W","status":"completed","headSha":"abc"}]')
 PRA_SUB=$(printf '{"agent_id":"a1","cwd":"%s","tool_input":{"command":"git push"}}' "$SCRIPT_DIR" | pra "$PRA_RUNS")
-PRA_OTHER=$(printf "$PRA_CWD" 'git status' | pra "$PRA_RUNS")
+PRA_OTHER=$(pra_input 'git status' | pra "$PRA_RUNS")
 if echo "$PRA_REAL" | grep -q 'push-run:.*#44414726503 (queued' && ! echo "$PRA_REAL" | grep -q '#1 '; then
   check "push-run advisor: a push lists the queued build and not the finished run" "$PASS"
 else
@@ -236,7 +236,7 @@ if command -v node >/dev/null 2>&1; then
   rm -rf "$GNS_DIR/main/.gitnexus"
   GNS_NOIDX=$(printf '{"tool_name":"mcp__gitnexus__impact","cwd":"%s","tool_input":{}}' "$GNS_CWD/main" | gns)
   rm -rf "$GNS_DIR"
-  if echo "$GNS_FILL" | python3 -c "import json,sys; u=json.load(sys.stdin)['hookSpecificOutput']['updatedInput']; sys.exit(0 if u['repo'].endswith('/main') and u['worktree'].endswith('/wt') else 1)" 2>/dev/null; then
+  if echo "$GNS_FILL" | python3 -c "import json,sys; u=json.load(sys.stdin)['hookSpecificOutput']['updatedInput']; import os; sys.exit(0 if os.path.basename(u['repo']) == 'main' and os.path.basename(u['worktree']) == 'wt' else 1)" 2>/dev/null; then
     check "gitnexus-scope: fills repo and worktree in a linked worktree" "$PASS"
   else
     check "gitnexus-scope: fills repo and worktree in a linked worktree" "$FAIL"
