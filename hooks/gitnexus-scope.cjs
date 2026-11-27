@@ -59,7 +59,17 @@ const readGitPaths = (cwd) => {
   if (result.status !== 0) return null;
   const [toplevel, gitDir, commonDir] = result.stdout.trim().split('\n');
   if (!toplevel || !gitDir || !commonDir) return null;
-  return { toplevel, gitDir, commonDir };
+  // Git prints C:/x on Windows; path.resolve gives the native C:\x. It changes nothing on POSIX.
+  return { toplevel: path.resolve(toplevel), gitDir: path.resolve(gitDir), commonDir: path.resolve(commonDir) };
+};
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0); // signal 0 only checks the process, on Windows too
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
 };
 
 // The agent process (claude, codex, grok) above this hook, found the same way as state.py agent_pid().
@@ -71,11 +81,13 @@ const agentPid = () => {
       timeout: 1000,
     });
     const match = (result.stdout || '').trim().match(/^(\d+)\s+(.+)$/);
-    if (!match) return null;
+    if (!match) break;
     if (AGENT_NAMES.has(path.basename(match[2].trim()).toLowerCase())) return pid;
     pid = Number(match[1]);
   }
-  return null;
+  // Git for Windows has no `ps -o`, so the walk finds nothing. Claude Code gives its pid to its hooks and shells.
+  const envPid = process.env.CLAUDE_PID || '';
+  return /^\d+$/.test(envPid) && alive(Number(envPid)) ? Number(envPid) : null;
 };
 
 const activeCheckouts = () => {

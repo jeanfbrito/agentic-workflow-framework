@@ -1,12 +1,22 @@
 """hooks/gitnexus-scope.cjs: which repo a GitNexus call with no repo reads."""
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parents[1] / "gitnexus-scope.cjs"
+WINDOWS = os.name == "nt"
+# The agent pid in the shell code. Windows has no `ps -o`, so the hook reads CLAUDE_PID there.
+AGENT_PID = '"$CLAUDE_PID"' if WINDOWS else "$$"
+
+
+def q(path):
+    """A path for sh code. It is unchanged on POSIX; sh would drop the backslashes of a Windows path."""
+    return shlex.quote(str(path))
 
 
 def git(repo, *args):
@@ -33,13 +43,21 @@ class ScopeTest(unittest.TestCase):
         self.scope = self.base / "scope"
         self.scope.mkdir()
         self.agent = self.base / "claude"  # a shell named like the agent: the hook finds the session by that name
-        self.agent.symlink_to("/bin/sh")
+        env = {"GITNEXUS_SCOPE_DIR": str(self.scope)}
+        if WINDOWS:  # Git's sh runs the code, and this test process is the agent
+            self.agent = shutil.which("sh")
+            if not self.agent:
+                self.skipTest("needs the sh of Git for Windows on PATH")
+            env["CLAUDE_PID"] = str(os.getpid())
+        else:
+            self.agent.symlink_to("/bin/sh")
+        self.env = {**os.environ, **env}
 
     def hook(self, cwd, tool="query", marks="", **tool_input):
-        """Run the hook under the stand-in agent. `marks` is shell code that runs first, with $$ = the agent pid."""
+        """Run the hook under the stand-in agent. `marks` is shell code that runs first, with AGENT_PID = the agent pid."""
         payload = json.dumps({"tool_name": f"mcp__gitnexus__{tool}", "tool_input": tool_input, "cwd": str(cwd)})
-        r = subprocess.run([str(self.agent), "-c", f"{marks} node {HOOK}"], input=payload, capture_output=True,
-                           text=True, env={**os.environ, "GITNEXUS_SCOPE_DIR": str(self.scope)})
+        r = subprocess.run([str(self.agent), "-c", f"{marks} node {q(HOOK)}"], input=payload, capture_output=True,
+                           text=True, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout else {}
 
@@ -49,9 +67,11 @@ class ScopeTest(unittest.TestCase):
         for i, checkout in enumerate(checkouts):
             lock = self.base / f"lock{i}"
             if live:
-                code += f"echo '{{\"agent_pid\": '$$'}}' > {lock}; "
+                code += f"echo '{{\"agent_pid\": '{AGENT_PID}'}}' > {q(lock)}; "
             marks[str(lock)] = str(checkout)
-        return code + f"echo '{json.dumps(marks)}' > {self.scope}/$$.json;"
+        # The JSON goes in the environment: on Windows, the command line of sh turns each \\ of the JSON into \.
+        self.env = {**self.env, "SCOPE_MARKS": json.dumps(marks)}
+        return code + f"printf '%s\\n' \"$SCOPE_MARKS\" > {q(self.scope)}/{AGENT_PID}.json;"
 
     def test_a_worktree_with_no_index_of_its_own_reads_the_main_checkout(self):
         out = self.hook(self.tree, tool="detect_changes")
