@@ -29,6 +29,13 @@ import shutil
 # On Windows an npm install of the CLI is claude.cmd, which a bare 'claude' does
 # not start. shutil.which resolves it through PATHEXT.
 CLAUDE_BIN = shutil.which('claude') or 'claude'
+# Setup lines are POSIX shell. On Windows, shell=True gives cmd.exe, and a bare 'bash' starts
+# System32\bash.exe (WSL), so run them with the bash of Git for Windows from PATH.
+GIT_BASH = None
+if os.name == 'nt':
+    GIT_BASH = shutil.which('bash')
+    if GIT_BASH and 'system32' in GIT_BASH.lower():
+        GIT_BASH = None
 
 ev = lambda p: os.path.expanduser(p)
 
@@ -59,7 +66,10 @@ def run_arm(spec, task, arm, force=False):
     if not os.path.exists(wt):
         sp.run(['git', '-C', repo, 'worktree', 'add', '--detach', '-q', wt, task['base']], check=True)
         for cmd in task.get('setup', []):
-            sp.run(render(ev(cmd), wt, armdir), shell=True, cwd=wt, check=True)
+            line = render(ev(cmd), wt, armdir)
+            if os.name == 'nt' and not GIT_BASH:
+                sys.exit('role-ab: setup needs the bash of Git for Windows on PATH')
+            sp.run([GIT_BASH, '-c', line] if GIT_BASH else line, shell=not GIT_BASH, cwd=wt, check=True)
     for dst, src in task.get('files', {}).items():
         open(render(dst, wt, armdir), 'w', encoding='utf-8').write(open(os.path.join(spec['_dir'], src), encoding='utf-8').read())
     brief = render(open(os.path.join(spec['_dir'], task['brief']), encoding='utf-8').read(), wt, armdir)
@@ -92,9 +102,11 @@ def run_arm(spec, task, arm, force=False):
     except Exception:
         grade = {'grader_error': (g.stdout + g.stderr)[-2000:]}
     json.dump(grade, open(os.path.join(armdir, 'grade.json'), 'w', encoding='utf-8'), indent=1)
-    sp.run('git add -A -N . 2>/dev/null; true', shell=True, cwd=wt)
-    anchor = (sp.run(f'git rev-list --merges {task["base"]}..HEAD | tail -1', shell=True, cwd=wt,
-                     capture_output=True, text=True, encoding='utf-8').stdout.strip() or task['base'])
+    # No shell: cmd.exe on Windows has no /dev/null, `;` or tail. Errors are ignored, as before.
+    sp.run(['git', 'add', '-A', '-N', '.'], cwd=wt, capture_output=True)
+    merges = sp.run(['git', 'rev-list', '--merges', f'{task["base"]}..HEAD'], cwd=wt,
+                    capture_output=True, text=True, encoding='utf-8').stdout.split()
+    anchor = merges[-1] if merges else task['base']
     diff = sp.run(['git', 'diff', anchor, '--', '.', ':!*.uid', ':!node_modules', ':!project/.godot'], cwd=wt, capture_output=True, text=True, encoding='utf-8').stdout
     open(os.path.join(armdir, 'diff.patch'), 'w', encoding='utf-8').write(diff)
     return f'{task["id"]}/{arm["id"]}: done in {result["wall_s"]}s, ${result.get("total_cost_usd")}'
