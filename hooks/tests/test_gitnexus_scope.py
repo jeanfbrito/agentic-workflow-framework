@@ -77,6 +77,11 @@ class ScopeTest(unittest.TestCase):
         out = self.hook(self.tree, tool="detect_changes")
         self.assertEqual(out["updatedInput"], {"repo": str(self.main), "worktree": str(self.tree)})
 
+    def test_a_repo_given_as_the_main_checkout_path_still_gets_the_worktree(self):
+        # Git prints C:/x on Windows; the hook must compare native paths, or it never fills the worktree.
+        out = self.hook(self.tree, tool="detect_changes", repo=str(self.main))
+        self.assertEqual(out["updatedInput"], {"repo": str(self.main), "worktree": str(self.tree)})
+
     def test_a_worktree_with_its_own_index_reads_that_index(self):
         (self.tree / ".gitnexus").mkdir()
         out = self.hook(self.tree, tool="detect_changes")
