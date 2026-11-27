@@ -21,7 +21,7 @@ Every blocker entry starts with an H2 date-stamp header. The SessionStart hook m
 # Steps
 
 1. If `.localdev/workflow/blockers.md` does not exist, create it with a `# Active Blockers` header.
-2. Append a new entry in the canonical format above. Use today's date and current time. Fill every field from the CURRENT session — do NOT fabricate. If a field is unknown, write `<unknown>`.
+2. Append a new entry in the canonical format above. Use today's date and current time. Fill every field from the current session, and do not fabricate: the next session acts on this entry. If a field is unknown, write `<unknown>`.
 3. After writing, present the blocker to the user and ask for a decision. Keep doing independent work. For reversible work, proceed on the stated default and say so. Stop only when the action is irreversible or no safe default exists.
 4. When the user resolves it:
    - Remove that entry from `blockers.md` (leave other entries intact).

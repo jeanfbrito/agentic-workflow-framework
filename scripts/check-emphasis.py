@@ -14,7 +14,11 @@ import pathlib
 import re
 import sys
 
-WORDS = re.compile(r"\b(NEVER|MUST|MANDATORY|IMPORTANT|ALWAYS|HALT)\b")
+WORDS = re.compile(
+    r"\b(NEVER|MUST|MANDATORY|IMPORTANT|ALWAYS|HALT|NOT|STOP|ONLY|RUN|YOUR|ROOT|CURRENT"
+    r"|VERBATIM|COMBINED|CHANGE|DIFF|WHY|WHAT|COMMITTED|CONTINUATION|OTHER|STAY|UP|SHUT"
+    r"|NECESSARY|SUFFICIENT|CRITICAL|DO)\b"
+)
 QUOTED = re.compile(r"`[^`]*`|\"[^\"\n]*\"|“[^”\n]*”")
 FENCE = re.compile(r"^\s*```")
 

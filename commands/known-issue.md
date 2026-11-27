@@ -9,5 +9,5 @@ Append a new entry to `docs/KNOWN_ISSUES.md`. Use this when you've discovered a 
 
 1. If `docs/KNOWN_ISSUES.md` does not exist, create it with a `# Known Issues` header.
 2. Append an entry with fields: Status (Open / Workaround / Fixed), Issue, Workaround, Affects (paths), Ref (link/SHA).
-3. Fill fields from the CURRENT session's discovery. If a field is unknown, write `<unknown>` — do not fabricate.
-4. Report the entry added, and remind the user: unlike blockers, known issues are COMMITTED to git as permanent project knowledge.
+3. Fill fields from the current session's discovery. If a field is unknown, write `<unknown>` — do not fabricate.
+4. Report the entry added, and remind the user: unlike blockers, known issues are committed to git as permanent project knowledge.

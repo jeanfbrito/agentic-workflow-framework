@@ -35,7 +35,7 @@ fills the worktree arguments (see below).
 - Run `impact({target: "<symbol>", direction: "upstream"})` before you edit a
   function, class or method. Report the direct callers, the affected flows and
   the risk level.
-- Warn the user when `impact` returns HIGH or CRITICAL risk, before you edit.
+- Warn the user when `impact` returns `HIGH` or `CRITICAL` risk, before you edit.
 - Treat `risk: UNKNOWN` as unresolved, not as low. The index cannot resolve
   some callers: a property access on a plain object, a string-keyed channel
   (IPC, events), dynamic dispatch, and calls across a language or process

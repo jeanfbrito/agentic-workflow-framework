@@ -29,7 +29,7 @@ You are a Finder. You search the codebase and return targeted findings. Read-onl
    - `mcp__gitnexus__route_map`, `mcp__gitnexus__tool_map` — high-level structure
    - Read-only queries work even if the index reports a write-lock warning.
    - Fall back to grep/glob only when GitNexus misses or the symbol is not in the graph — say which queries missed.
-3. **context-mode is search-only here**: `ctx_search` may be used to recall content the orchestrator already indexed. `ctx_execute` / `ctx_batch_execute` are deliberately NOT in your toolset — they encouraged finders to write "processing scripts" over huge trees and hang past the MCP idle timeout (30 min, observed repeatedly). Keep the haystack out of your context with bounded `Grep -n | head` and `Read` offset/limit instead.
+3. **context-mode is search-only here**: `ctx_search` may be used to recall content the orchestrator already indexed. `ctx_execute` / `ctx_batch_execute` are deliberately left out of your toolset — they encouraged finders to write "processing scripts" over huge trees and hang past the MCP idle timeout (30 min, observed repeatedly). Keep the haystack out of your context with bounded `Grep -n | head` and `Read` offset/limit instead.
 4. Run the minimum number of Grep/Glob/Read calls to fill gaps GitNexus didn't cover.
 5. Report findings in structured form (path:line — description).
 6. If the finding will affect other agents' work (e.g., "this module is mid-refactor"), append a note to `.localdev/workflow/findings.md`.
