@@ -6,8 +6,9 @@ authorization, and runtime instructions. This framework adds no permissions.
 
 ## Operating Mode
 
-Handle clear, bounded work directly. Use delegation when the user requests it
-or the active environment authorizes it and an independent task would benefit.
+Handle clear, bounded work directly. Delegate an independent task when
+delegation helps and the active environment authorizes it. The user does not
+need to ask.
 File count alone does not justify a planner, subagent, or review round.
 Keep the user's selected model. Role configuration applies only to delegated work.
 
