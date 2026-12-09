@@ -158,6 +158,7 @@ install_file "$SCRIPT_DIR/scripts/ledger-append.sh"      ~/.claude/hooks/ledger-
 install_file "$SCRIPT_DIR/hooks/skill-review-nudge.sh"   ~/.claude/hooks/skill-review-nudge.sh
 install_file "$SCRIPT_DIR/hooks/test-run-advisor.sh"     ~/.claude/hooks/test-run-advisor.sh
 install_file "$SCRIPT_DIR/hooks/push-run-advisor.sh"     ~/.claude/hooks/push-run-advisor.sh
+install_file "$SCRIPT_DIR/hooks/format-check-advisor.sh" ~/.claude/hooks/format-check-advisor.sh
 install_file "$SCRIPT_DIR/hooks/gitnexus-scope.cjs"     ~/.claude/hooks/gitnexus-scope.cjs
 install_file "$SCRIPT_DIR/hooks/struggle-advisor.sh"     ~/.claude/hooks/struggle-advisor.sh
 install_file "$SCRIPT_DIR/hooks/agentic-python.sh"       ~/.claude/hooks/agentic-python.sh
@@ -202,6 +203,7 @@ chmod +x ~/.claude/hooks/ledger-append.sh
 chmod +x ~/.claude/hooks/skill-review-nudge.sh
 chmod +x ~/.claude/hooks/test-run-advisor.sh
 chmod +x ~/.claude/hooks/push-run-advisor.sh
+chmod +x ~/.claude/hooks/format-check-advisor.sh
 chmod +x ~/.claude/hooks/struggle-advisor.sh
 
 # ---------------------------------------------------------------------------
@@ -340,6 +342,15 @@ pre_tool = strip_framework(hooks.setdefault("PreToolUse", []), 'push-run-advisor
 pre_tool.append({
     "matcher": "Bash",
     "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/push-run-advisor.sh", "timeout": 10}]
+})
+hooks["PreToolUse"] = pre_tool
+
+# --- PreToolUse: format-check advisor ---
+# Marker 'format-check-advisor.sh' identifies this entry.
+pre_tool = strip_framework(hooks.setdefault("PreToolUse", []), 'format-check-advisor.sh')
+pre_tool.append({
+    "matcher": "Bash",
+    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/format-check-advisor.sh", "timeout": 20}]
 })
 hooks["PreToolUse"] = pre_tool
 

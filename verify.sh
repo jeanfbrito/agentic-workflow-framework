@@ -218,6 +218,52 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Check 5b3 -- format-check advisor: before a commit or push, it names the
+# changed files that the repo's formatter rejects. The first case is the real
+# one: on Rocket.Chat PR #43785, oxlint passed and CI failed on
+# `yarn format:check` (oxfmt). A stub formatter rejects bad.ts.
+# ---------------------------------------------------------------------------
+
+if command -v jq >/dev/null 2>&1; then
+  FCA_DIR=$(mktemp -d)
+  printf '{"scripts":{"format:check":"oxfmt --check"}}\n' >"$FCA_DIR/package.json"
+  printf 'ok\n' >"$FCA_DIR/good.ts"
+  printf 'ok\n' >"$FCA_DIR/bad.ts"
+  git -C "$FCA_DIR" init -q && git -C "$FCA_DIR" add -A \
+    && git -C "$FCA_DIR" -c user.name=verify -c user.email=verify@localhost commit -qm init
+  printf 'changed\n' >"$FCA_DIR/good.ts"
+  printf 'changed\n' >"$FCA_DIR/bad.ts"
+  FCA_STUB="$FCA_DIR/../fca-stub-$$.sh"
+  printf '#!/usr/bin/env bash\nfor f in "$@"; do [ "$f" = bad.ts ] && { echo "$f (0ms)"; exit 1; }; done\nexit 0\n' >"$FCA_STUB"
+  chmod +x "$FCA_STUB"
+  fca() { FORMAT_ADVISOR_TOOL="${2:-$FCA_STUB}" bash "$SCRIPT_DIR/hooks/format-check-advisor.sh" <<<"$1" 2>/dev/null; }
+  fca_payload() { printf '{"cwd":"%s","tool_input":{"command":"%s"}%s}' "$FCA_DIR" "$1" "${2:-}"; }
+  FCA_REAL=$(fca "$(fca_payload 'git add -A && git commit -qm x && git push')")
+  FCA_SUB=$(fca "$(fca_payload 'git push' ',"agent_id":"a1"')")
+  FCA_OTHER=$(fca "$(fca_payload 'git status')")
+  FCA_BROKEN=$(fca "$(fca_payload 'git push')" false)
+  printf 'ok\n' >"$FCA_DIR/bad.ts"
+  FCA_CLEAN=$(fca "$(fca_payload 'git commit -qm y')")
+  printf '{"scripts":{"lint":"oxlint"}}\n' >"$FCA_DIR/package.json"
+  printf 'changed\n' >"$FCA_DIR/bad.ts"
+  FCA_NOSCRIPT=$(fca "$(fca_payload 'git push')")
+  rm -rf "$FCA_DIR" "$FCA_STUB"
+  if echo "$FCA_REAL" | grep -q 'format-check:.*bad\.ts' && ! echo "$FCA_REAL" | grep -q 'good\.ts'; then
+    check "format-check advisor: a push names the file that the formatter rejects, and not the clean one" "$PASS"
+  else
+    check "format-check advisor: a push names the file that the formatter rejects, and not the clean one" "$FAIL"
+  fi
+  if [ -z "$FCA_SUB$FCA_OTHER$FCA_BROKEN$FCA_CLEAN$FCA_NOSCRIPT" ]; then
+    check "format-check advisor: subagent, non-git, broken formatter, clean files and no format:check script stay silent" "$PASS"
+  else
+    check "format-check advisor: subagent, non-git, broken formatter, clean files and no format:check script stay silent" "$FAIL"
+  fi
+else
+  # The hook is silent by design without jq. Report it, do not fail.
+  echo "[-] format-check advisor (SKIPPED: jq is not installed)"
+fi
+
+# ---------------------------------------------------------------------------
 # Check 5c -- GitNexus scope hook: in a linked worktree it fills a missing
 # repo and, for detect_changes, a missing worktree. It keeps values that the
 # call already has, and it stays silent in a repo without a .gitnexus index.
