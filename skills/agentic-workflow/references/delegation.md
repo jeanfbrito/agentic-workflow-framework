@@ -70,6 +70,13 @@ other git operations that can overwrite another worker's changes. Isolation
 does not authorize committing, pushing, or changing files outside the assignment.
 The main thread owns task-state decisions; workers return proposed ledger entries.
 
+Claude Code puts an agent worktree in `.claude/worktrees/`, inside the main
+checkout. A test runner, a linter or a search that starts at the repo root
+reads those copies too. The result then includes the unfinished work of other
+agents. Exclude that folder from a check that runs in the main checkout, for
+example `npx vitest run --exclude '.claude/**'`. The lasting fix is an exclude
+in the project's own test and lint configuration.
+
 ## Dispatch and Continuation
 
 Dispatch independent subagent work at the same time by default. The user does
@@ -112,6 +119,17 @@ stall. Keep work foreground/local if approvals cannot surface in the background.
 After two failed approaches, diagnose before another implementation. Use an
 auditor when useful and authorized. Escalate model capability only when the
 evidence points to it as the constraint.
+
+In auto mode, the classifier reviews a tool call as the model wrote it. When a
+hook then changes the input, Claude Code denies the call, unless an allow rule
+covers the tool. The denial says "a hook changed this call's input" and shows the input that the
+hook produced. Send the call again with exactly that input: the same fields
+and text, and no added field such as `run_in_background`. The hook's change is
+then dropped and the call runs. Do not copy a hook's added text into a first
+call, or the hook adds it two times. If the exact repeat is denied, do the work
+in the main thread and tell the user, who can leave auto mode with Shift+Tab.
+A hook that you write gives its change as advice in auto mode, not as a
+changed input.
 
 ## Processes and Results
 
