@@ -17,6 +17,12 @@
 //    name its repo.
 // 2. A linked worktree that has its own index (`.gitnexus/`): that worktree.
 // 3. The main checkout, when it has an index.
+//
+// Auto mode denies a call whose input a hook changed, because the classifier
+// reviewed the call as the model wrote it. A call that a permission allow rule
+// covers skips that review, so the hook fills it as usual. For another tool in
+// auto mode, the hook leaves the call unchanged and names the arguments in its
+// context, for the model to pass on the next call.
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -115,6 +121,28 @@ const activeCheckouts = () => {
     .map(([, checkout]) => checkout);
 };
 
+// True when an allow rule in the user or project settings covers this MCP tool.
+// shortcut: reads the user and project settings files only, not managed settings.
+const allowedByRule = (toolName, project) => {
+  const server = toolName.slice(0, toolName.lastIndexOf('__'));
+  const config = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const files = [path.join(config, 'settings.json')];
+  if (project) files.push(path.join(project, '.claude', 'settings.json'), path.join(project, '.claude', 'settings.local.json'));
+  return files.some((file) => {
+    let rules;
+    try {
+      rules = ((JSON.parse(fs.readFileSync(file, 'utf-8')) || {}).permissions || {}).allow || [];
+    } catch {
+      return false;
+    }
+    return rules.some(
+      (rule) =>
+        typeof rule === 'string' &&
+        (rule === toolName || rule === server || (rule.endsWith('*') && toolName.startsWith(rule.slice(0, -1))))
+    );
+  });
+};
+
 const scope = (input) => {
   const tool = (input.tool_name || '').replace(/^mcp__gitnexus__/, '');
   const toolInput = input.tool_input || {};
@@ -163,6 +191,13 @@ const scope = (input) => {
   if (Object.keys(added).length === 0 && context.length === 0) return null;
 
   const notes = Object.entries(added).map(([key, value]) => `${key}=${value}`);
+  const project = process.env.CLAUDE_PROJECT_DIR || (git && git.toplevel);
+  if (notes.length && input.permission_mode === 'auto' && !allowedByRule(input.tool_name, project)) {
+    context.unshift(
+      `GitNexus scope hook: auto mode denies a call that a hook changed, so this call runs without ${notes.join(', ')}. If its result is an error or describes another checkout, call again with these arguments.`
+    );
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: context.join(' ') } };
+  }
   if (notes.length) context.unshift(`GitNexus scope hook added ${notes.join(', ')}.`);
   const output = { hookEventName: 'PreToolUse', additionalContext: context.join(' ') };
   if (notes.length) output.updatedInput = { ...toolInput, ...added };

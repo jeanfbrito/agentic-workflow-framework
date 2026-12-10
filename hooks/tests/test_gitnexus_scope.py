@@ -43,7 +43,9 @@ class ScopeTest(unittest.TestCase):
         self.scope = self.base / "scope"
         self.scope.mkdir()
         self.agent = self.base / "claude"  # a shell named like the agent: the hook finds the session by that name
-        env = {"GITNEXUS_SCOPE_DIR": str(self.scope)}
+        self.config = self.base / "config"  # an empty Claude config folder: no allow rules of the real user
+        self.config.mkdir()
+        env = {"GITNEXUS_SCOPE_DIR": str(self.scope), "CLAUDE_CONFIG_DIR": str(self.config)}
         if WINDOWS:  # Git's sh runs the code, and this test process is the agent
             self.agent = shutil.which("sh")
             if not self.agent:
@@ -53,9 +55,10 @@ class ScopeTest(unittest.TestCase):
             self.agent.symlink_to("/bin/sh")
         self.env = {**os.environ, **env}
 
-    def hook(self, cwd, tool="query", marks="", **tool_input):
+    def hook(self, cwd, tool="query", marks="", mode="default", **tool_input):
         """Run the hook under the stand-in agent. `marks` is shell code that runs first, with AGENT_PID = the agent pid."""
-        payload = json.dumps({"tool_name": f"mcp__gitnexus__{tool}", "tool_input": tool_input, "cwd": str(cwd)})
+        payload = json.dumps({"tool_name": f"mcp__gitnexus__{tool}", "tool_input": tool_input, "cwd": str(cwd),
+                              "permission_mode": mode})
         r = subprocess.run([str(self.agent), "-c", f"{marks} node {q(HOOK)}"], input=payload, capture_output=True,
                            text=True, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -105,6 +108,19 @@ class ScopeTest(unittest.TestCase):
         out = self.hook(self.main, marks=self.mark(self.tree, other))
         self.assertNotIn("updatedInput", out)
         self.assertIn("Pass repo", out["additionalContext"])
+
+    def test_auto_mode_leaves_a_call_unchanged_when_no_allow_rule_covers_the_tool(self):
+        # Measured on Claude Code 2.1.341: auto mode denied route_map with a filled repo and ran query, which a rule allows.
+        out = self.hook(self.tree, tool="route_map", mode="auto")
+        self.assertNotIn("updatedInput", out)
+        self.assertIn(f"repo={self.main}", out["additionalContext"])
+
+    def test_auto_mode_fills_a_tool_that_an_allow_rule_covers(self):
+        (self.config / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__gitnexus__query"]}}))
+        self.assertEqual(self.hook(self.tree, mode="auto")["updatedInput"], {"repo": str(self.main)})
+        self.assertNotIn("updatedInput", self.hook(self.tree, tool="cypher", mode="auto"))
+        (self.config / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__gitnexus__*"]}}))
+        self.assertEqual(self.hook(self.tree, tool="cypher", mode="auto")["updatedInput"], {"repo": str(self.main)})
 
     def test_a_repo_in_the_call_is_never_replaced(self):
         (self.tree / ".gitnexus").mkdir()
