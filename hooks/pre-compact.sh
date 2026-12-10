@@ -32,6 +32,9 @@ set -uo pipefail
 HOOK_STDIN_JSON="$(cat)"
 export HOOK_STDIN_JSON
 
+# The current folder follows a Bash `cd`. Move to the folder that has the ledger.
+declare -F agentic_cd_workflow_root >/dev/null && agentic_cd_workflow_root
+
 python3 <<'PYEOF' || true
 import datetime
 import json

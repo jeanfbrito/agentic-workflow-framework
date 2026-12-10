@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # verify.sh -- Standalone verification for Agentic Workflow Framework
 # Checks that the framework is correctly installed in ~/.claude/
+# (or in CLAUDE_CONFIG_DIR, when it is set).
 # Prints [x] for pass, [ ] for fail. Exits 1 if any check fails.
 # Can be run standalone after manual edits, or called by install.sh.
 
@@ -17,6 +18,16 @@ if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&
   echo "ERROR: Python 3.8 or later is required, and none was found." >&2
   exit 1
 fi
+
+# The Claude Code config folder (see install.sh).
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+SETTINGS_TOOL="$SCRIPT_DIR/scripts/agentic-settings.py"
+# The hook fixtures below must not see the project of the session that runs
+# this script: the ledger hooks use this variable to find a ledger.
+unset CLAUDE_PROJECT_DIR
+# Scratch files of the checks below.
+VERIFY_TMP=$(mktemp -d)
+trap 'rm -rf "$VERIFY_TMP"' EXIT
 
 PASS=0
 FAIL=1
@@ -39,129 +50,100 @@ check() {
 #             covered automatically)
 # ---------------------------------------------------------------------------
 
-FILES=(
-  ~/.claude/AGENTIC.md
-  ~/.claude/hooks/orchestrator.sh
-  ~/.claude/hooks/session-scan.sh
-  ~/.claude/hooks/pre-compact.sh
-  ~/.claude/hooks/stop-ledger-audit.sh
-  ~/.claude/hooks/ledger-append.sh
-  ~/.claude/hooks/skill-review-nudge.sh
-  ~/.claude/hooks/gitnexus-scope.cjs
-  ~/.claude/hooks/agentic-python.sh
-)
+FILES=( "$CLAUDE_DIR/AGENTIC.md" )
 for f in "$SCRIPT_DIR"/agents/*.md; do
-  FILES+=( ~/.claude/agents/"$(basename "$f")" )
+  FILES+=( "$CLAUDE_DIR/agents/$(basename "$f")" )
 done
 for f in "$SCRIPT_DIR"/commands/*.md; do
-  FILES+=( ~/.claude/commands/"$(basename "$f")" )
+  FILES+=( "$CLAUDE_DIR/commands/$(basename "$f")" )
+done
+for f in "$SCRIPT_DIR"/hooks/*.sh "$SCRIPT_DIR"/hooks/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+  FILES+=( "$CLAUDE_DIR/hooks/$(basename "$f")" )
 done
 ALL_FILES=0
 for f in "${FILES[@]}"; do
-  [ -f "$f" ] || { ALL_FILES=1; break; }
+  [ -f "$f" ] || { ALL_FILES=1; echo "    missing: $f" >&2; }
 done
-check "${#FILES[@]} framework files exist in ~/.claude/" "$ALL_FILES"
+check "${#FILES[@]} framework files exist in $CLAUDE_DIR/" "$ALL_FILES"
 
 # ---------------------------------------------------------------------------
-# Check 2 -- orchestrator.sh is executable
+# Check 2 -- an installed hook is executable when its repo file is
 # ---------------------------------------------------------------------------
 
-if test -x ~/.claude/hooks/orchestrator.sh; then
-  check "orchestrator.sh is executable" "$PASS"
-else
-  check "orchestrator.sh is executable" "$FAIL"
-fi
-
-if test -x ~/.claude/hooks/session-scan.sh; then
-  check "session-scan.sh is executable" "$PASS"
-else
-  check "session-scan.sh is executable" "$FAIL"
-fi
-
-if test -x ~/.claude/hooks/pre-compact.sh; then
-  check "pre-compact.sh is executable" "$PASS"
-else
-  check "pre-compact.sh is executable" "$FAIL"
-fi
-
-if test -x ~/.claude/hooks/stop-ledger-audit.sh; then
-  check "stop-ledger-audit.sh is executable" "$PASS"
-else
-  check "stop-ledger-audit.sh is executable" "$FAIL"
-fi
-
-if test -x ~/.claude/hooks/ledger-append.sh; then
-  check "ledger-append.sh is executable" "$PASS"
-else
-  check "ledger-append.sh is executable" "$FAIL"
-fi
+for f in "$SCRIPT_DIR"/hooks/*.sh "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+  [ -x "$f" ] || continue
+  h="$(basename "$f")"
+  if test -x "$CLAUDE_DIR/hooks/$h"; then
+    check "$h is executable" "$PASS"
+  else
+    check "$h is executable" "$FAIL"
+  fi
+done
 
 # ---------------------------------------------------------------------------
 # Check 3 -- CLAUDE.md contains @AGENTIC.md import
 # ---------------------------------------------------------------------------
 
-if grep -qF '@AGENTIC.md' ~/.claude/CLAUDE.md 2>/dev/null; then
+if grep -qF '@AGENTIC.md' "$CLAUDE_DIR/CLAUDE.md" 2>/dev/null; then
   check "CLAUDE.md contains @AGENTIC.md" "$PASS"
 else
   check "CLAUDE.md contains @AGENTIC.md" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
-# Check 4 -- settings.json is valid JSON and contains both hook strings
+# Check 4 -- settings.json is valid JSON and has every framework entry. The
+#            hook entries and permission globs come from one list in
+#            scripts/agentic-settings.py. A missing one is named on stderr.
 # ---------------------------------------------------------------------------
 
-if python3 -c "import json,sys; json.load(open(sys.argv[1]))" ~/.claude/settings.json 2>/dev/null; then
+if [ -s "$CLAUDE_DIR/settings.json" ] && python3 "$SETTINGS_TOOL" check "$CLAUDE_DIR/settings.json" 2>/dev/null; then
   check "settings.json is valid JSON" "$PASS"
 else
   check "settings.json is valid JSON" "$FAIL"
 fi
 
-if grep -q 'session-scan.sh' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains SessionStart hook ('session-scan.sh')" "$PASS"
+if python3 "$SETTINGS_TOOL" status "$CLAUDE_DIR/settings.json" "$(agentic_native_path "$CLAUDE_DIR")"; then
+  check "settings.json has every framework hook entry and permission glob" "$PASS"
 else
-  check "settings.json contains SessionStart hook ('session-scan.sh')" "$FAIL"
-fi
-
-if grep -q 'skill-review-nudge.sh' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains SessionStart hook ('skill-review-nudge.sh')" "$PASS"
-else
-  check "settings.json contains SessionStart hook ('skill-review-nudge.sh')" "$FAIL"
-fi
-
-if grep -q 'pre-compact.sh' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains PreCompact hook ('pre-compact.sh')" "$PASS"
-else
-  check "settings.json contains PreCompact hook ('pre-compact.sh')" "$FAIL"
-fi
-
-if grep -q 'stop-ledger-audit.sh' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains Stop hook ('stop-ledger-audit.sh')" "$PASS"
-else
-  check "settings.json contains Stop hook ('stop-ledger-audit.sh')" "$FAIL"
-fi
-
-if grep -q 'orchestrator.sh' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains UserPromptSubmit hook ('orchestrator.sh')" "$PASS"
-else
-  check "settings.json contains UserPromptSubmit hook ('orchestrator.sh')" "$FAIL"
+  check "settings.json has every framework hook entry and permission glob" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
 # Check 5 -- orchestrator hook short-prompt bypass + work-verb trigger
 # ---------------------------------------------------------------------------
 
-SHORT_OUT=$(echo '{"prompt":"hi"}' | bash ~/.claude/hooks/orchestrator.sh 2>/dev/null)
+SHORT_OUT=$(echo '{"prompt":"hi"}' | bash "$CLAUDE_DIR/hooks/orchestrator.sh" 2>/dev/null)
 if [ -z "$SHORT_OUT" ]; then
   check "orchestrator hook: short prompt produces no output" "$PASS"
 else
   check "orchestrator hook: short prompt produces no output" "$FAIL"
 fi
 
-LONG_OUT=$(echo '{"prompt":"please refactor the auth middleware and add retry logic"}' | bash ~/.claude/hooks/orchestrator.sh 2>/dev/null)
+LONG_OUT=$(echo '{"prompt":"please refactor the auth middleware and add retry logic"}' | bash "$CLAUDE_DIR/hooks/orchestrator.sh" 2>/dev/null)
 if echo "$LONG_OUT" | grep -q '^orchestrator:'; then
   check "orchestrator hook: work-verb prompt produces 'orchestrator:' output" "$PASS"
 else
   check "orchestrator hook: work-verb prompt produces 'orchestrator:' output" "$FAIL"
+fi
+
+# Without jq the hook must take the prompt from the event JSON. The full JSON
+# is not a fallback: it holds `cwd`, and a folder named "build" once made each
+# prompt look like work. Here `command -v jq` reports "not found".
+orchestrator_without_jq() {
+  (
+    # The hook calls this function: bash exports it to the child process.
+    # shellcheck disable=SC2317,SC2329
+    command() { [ "${2:-}" = jq ] && return 1; builtin command "$@"; }
+    export -f command
+    bash "$SCRIPT_DIR/hooks/orchestrator.sh" 2>/dev/null
+  )
+}
+NOJQ_CHAT=$(printf '%s\n' '{"session_id":"s","cwd":"/home/me/build/app","prompt":"what do you think about this idea overall?"}' | orchestrator_without_jq)
+NOJQ_WORK=$(printf '%s\n' '{"cwd":"/x","prompt":"ok \"then\"\nfix the retry logic in the client"}' | orchestrator_without_jq)
+if [ -z "$NOJQ_CHAT" ] && echo "$NOJQ_WORK" | grep -q '^orchestrator:'; then
+  check "orchestrator hook without jq: reads the prompt, not the paths in the event JSON" "$PASS"
+else
+  check "orchestrator hook without jq: reads the prompt, not the paths in the event JSON" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
@@ -216,6 +198,18 @@ if [ -z "$PRA_DONE$PRA_SUB$PRA_OTHER" ]; then
 else
   check "push-run advisor: no active run, subagent and non-push commands stay silent" "$FAIL"
 fi
+# `git push origin feat` from another branch: the runs that matter are those of feat.
+PRA_DIR=$(mktemp -d)
+git -C "$PRA_DIR" init -q \
+  && git -C "$PRA_DIR" -c user.name=verify -c user.email=verify@localhost commit -q --allow-empty -m init \
+  && git -C "$PRA_DIR" branch feat
+PRA_BRANCH=$(printf '{"cwd":"%s","tool_input":{"command":"git push origin feat"}}' "$(agentic_native_path "$PRA_DIR")" | pra "$PRA_RUNS")
+if echo "$PRA_BRANCH" | grep -q 'push-run: branch feat has'; then
+  check "push-run advisor: names the pushed branch when it is not the current one" "$PASS"
+else
+  check "push-run advisor: names the pushed branch when it is not the current one" "$FAIL"
+fi
+rm -rf "$PRA_DIR"
 
 # ---------------------------------------------------------------------------
 # Check 5b3 -- format-check advisor: before a commit or push, it names the
@@ -234,6 +228,8 @@ if command -v jq >/dev/null 2>&1; then
   printf 'changed\n' >"$FCA_DIR/good.ts"
   printf 'changed\n' >"$FCA_DIR/bad.ts"
   FCA_STUB="$FCA_DIR/../fca-stub-$$.sh"
+  # The text is the stub script: its variables must stay as written.
+  # shellcheck disable=SC2016
   printf '#!/usr/bin/env bash\nfor f in "$@"; do [ "$f" = bad.ts ] && { echo "$f (0ms)"; exit 1; }; done\nexit 0\n' >"$FCA_STUB"
   chmod +x "$FCA_STUB"
   fca() { FORMAT_ADVISOR_TOOL="${2:-$FCA_STUB}" bash "$SCRIPT_DIR/hooks/format-check-advisor.sh" <<<"$1" 2>/dev/null; }
@@ -296,23 +292,36 @@ fi
 
 # ---------------------------------------------------------------------------
 # Check 5d -- harness-leak scanner: unit tests with a fake ~/.claude and real
-# temporary repos, and the hook is registered.
+# temporary repos, and the hook wrapper reaches the scanner. `discover -s`
+# works from each current folder; a test file path does not.
 # ---------------------------------------------------------------------------
 
-if python3 -m unittest "$SCRIPT_DIR/skills/harness-leak-review/tests/test_harness_leaks.py" >/dev/null 2>&1; then
+if python3 -m unittest discover -s "$SCRIPT_DIR/skills/harness-leak-review/tests" >/dev/null 2>&1; then
   check "harness-leak scanner: unit tests pass" "$PASS"
 else
   check "harness-leak scanner: unit tests pass" "$FAIL"
 fi
-if python3 -m unittest "$SCRIPT_DIR/hooks/tests/test_gitnexus_scope.py" >/dev/null 2>&1; then
+if python3 -m unittest discover -s "$SCRIPT_DIR/hooks/tests" >/dev/null 2>&1; then
   check "gitnexus-scope hook: unit tests pass" "$PASS"
 else
   check "gitnexus-scope hook: unit tests pass" "$FAIL"
 fi
-if grep -q 'harness_leaks.py --hook' ~/.claude/settings.json 2>/dev/null; then
-  check "settings.json contains the harness-leak hook" "$PASS"
+# A shared repository (it has a remote) and an edit that names a personal agent.
+HL_DIR=$(agentic_native_path "$(cd "$(mktemp -d)" && pwd -P)")
+mkdir -p "$HL_DIR/home/.claude/agents" "$HL_DIR/repo"
+echo x > "$HL_DIR/home/.claude/agents/watcher.md"
+git -C "$HL_DIR/repo" init -q 2>/dev/null
+git -C "$HL_DIR/repo" remote add origin https://github.com/team/app.git 2>/dev/null
+echo 'Clean guidance.' > "$HL_DIR/repo/AGENTS.md"
+# The backticks are text for the scanner, not a command.
+# shellcheck disable=SC2016
+HL_OUT=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s","old_string":"x","new_string":"Dispatch `watcher`."}}' "$HL_DIR/repo/AGENTS.md" \
+  | HARNESS_LEAKS_HOME="$HL_DIR/home" bash "$SCRIPT_DIR/hooks/harness-leak-advisor.sh" 2>/dev/null)
+rm -rf "$HL_DIR"
+if echo "$HL_OUT" | grep -q 'personal agent'; then
+  check "harness-leak advisor hook: starts the scanner and gives its advice" "$PASS"
 else
-  check "settings.json contains the harness-leak hook" "$FAIL"
+  check "harness-leak advisor hook: starts the scanner and gives its advice" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
@@ -391,6 +400,23 @@ if echo "$STATE_C" | grep -q 'Active blocker'; then
   check "session-scan.sh state C (active blocker): prints blocker warning" "$PASS"
 else
   check "session-scan.sh state C (active blocker): prints blocker warning" "$FAIL"
+fi
+
+# State D -- the session's current folder is not the project root: Claude Code
+# runs a hook in the current folder, and that folder follows a Bash `cd`.
+TMPDIR_D=$(mktemp -d)
+mkdir -p "$TMPDIR_D/.localdev/workflow/handoffs" "$TMPDIR_D/src/deep" "$TMPDIR_D/vendor/lib/.git"
+STATE_D_SUB=$(cd "$TMPDIR_D/src/deep" && echo '{"source":"startup"}' | bash "$SCRIPT_DIR/hooks/session-scan.sh" 2>/dev/null)
+# A nested repository with no ledger is another project.
+STATE_D_NESTED=$(cd "$TMPDIR_D/vendor/lib" && echo '{"source":"startup"}' | bash "$SCRIPT_DIR/hooks/session-scan.sh" 2>/dev/null)
+# A folder outside the project: the folder where the session started has the ledger.
+STATE_D_OUTSIDE=$(cd / && echo '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$TMPDIR_D" bash "$SCRIPT_DIR/hooks/session-scan.sh" 2>/dev/null)
+rm -rf "$TMPDIR_D"
+if echo "$STATE_D_SUB" | grep -q 'agentic: armed' && [ -z "$STATE_D_NESTED" ] \
+   && echo "$STATE_D_OUTSIDE" | grep -q 'agentic: armed'; then
+  check "session-scan.sh state D (after cd): finds the ledger from a subfolder and from outside the project" "$PASS"
+else
+  check "session-scan.sh state D (after cd): finds the ledger from a subfolder and from outside the project" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
@@ -498,8 +524,22 @@ else
   check "stop-ledger-audit.sh positive fixture: stdout is valid JSON" "$FAIL"
 fi
 
+# The same session stops again: it has the warnings already, so the same turn
+# gets nothing, and the pending file stays for the next session.
+STOP_OUT2=$(cd "$TMPDIR_SA" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+# A second session, with its current folder in a subfolder (after a Bash `cd`).
+mkdir -p "$TMPDIR_SA/repo/src"
+STOP_JSON_B=$(python3 -c "import json,sys; print(json.dumps({'session_id': 'b', 'transcript_path': sys.argv[1]}))" "$TRANSCRIPT")
+STOP_OUT3=$(cd "$TMPDIR_SA/repo/src" && echo "$STOP_JSON_B" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+if [ -z "$STOP_OUT2" ] && [ -f "$AUDIT_FILE" ] && echo "$STOP_OUT3" | grep -q 'left \[doing\]'; then
+  check "stop-ledger-audit.sh: each warning one time per session, and the ledger is found from a subfolder" "$PASS"
+else
+  check "stop-ledger-audit.sh: each warning one time per session, and the ledger is found from a subfolder" "$FAIL"
+fi
+
 # Negative fixture: fresh done.md, no [doing] cards, consistent (empty) blockers.
-rm -f "$AUDIT_FILE"
+# The audit file of the positive fixture is still there: the session that wrote
+# it must remove it, or the next session gets warnings that are fixed.
 cat > "$TMPDIR_SA/.localdev/workflow/todo.md" <<'EOF'
 # Todo
 EOF
@@ -509,12 +549,12 @@ echo "# Done" > "$TMPDIR_SA/.localdev/workflow/done.md"
 # flaky relative to the transcript's fixed 2026-08-09T03:00 timestamp.
 touch -t 209912310000 "$TMPDIR_SA/.localdev/workflow/done.md"
 
-NEG_OUT=$(cd "$TMPDIR_SA" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+NEG_OUT=$(cd "$TMPDIR_SA" && echo "$STOP_JSON_B" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
 NEG_EXIT=$?
 if [ ! -f "$AUDIT_FILE" ] && [ -z "$NEG_OUT" ] && [ "$NEG_EXIT" -eq 0 ]; then
-  check "stop-ledger-audit.sh negative fixture: no audit file, no output, exit 0" "$PASS"
+  check "stop-ledger-audit.sh negative fixture: stale audit file removed, no output, exit 0" "$PASS"
 else
-  check "stop-ledger-audit.sh negative fixture: no audit file, no output, exit 0" "$FAIL"
+  check "stop-ledger-audit.sh negative fixture: stale audit file removed, no output, exit 0" "$FAIL"
 fi
 
 # Malformed stdin / missing transcript_path / garbage transcript -- exit 0 silently.
@@ -619,24 +659,24 @@ else
 fi
 rm -rf "$TMPDIR_STALE"
 
-(cd "$TMPDIR_LA" && echo hi | bash "$SCRIPT_DIR/scripts/ledger-append.sh" bogus >/dev/null 2>/tmp/ledger_err_$$.txt)
+(cd "$TMPDIR_LA" && echo hi | bash "$SCRIPT_DIR/scripts/ledger-append.sh" bogus >/dev/null 2>"$VERIFY_TMP/ledger_err.txt")
 LA_BOGUS_EXIT=$?
-if [ "$LA_BOGUS_EXIT" -ne 0 ] && [ -s "/tmp/ledger_err_$$.txt" ]; then
+if [ "$LA_BOGUS_EXIT" -ne 0 ] && [ -s "$VERIFY_TMP/ledger_err.txt" ]; then
   check "ledger-append.sh: unknown target exits nonzero with stderr" "$PASS"
 else
   check "ledger-append.sh: unknown target exits nonzero with stderr" "$FAIL"
 fi
-rm -f "/tmp/ledger_err_$$.txt"
+rm -f "$VERIFY_TMP/ledger_err.txt"
 
 TMPDIR_LA_NOWF=$(mktemp -d)
-(cd "$TMPDIR_LA_NOWF" && LA_TARGET="done" && echo hi | bash "$SCRIPT_DIR/scripts/ledger-append.sh" "$LA_TARGET" >/dev/null 2>/tmp/ledger_err2_$$.txt)
+(cd "$TMPDIR_LA_NOWF" && LA_TARGET="done" && echo hi | bash "$SCRIPT_DIR/scripts/ledger-append.sh" "$LA_TARGET" >/dev/null 2>"$VERIFY_TMP/ledger_err2.txt")
 LA_NOWF_EXIT=$?
-if [ "$LA_NOWF_EXIT" -ne 0 ] && [ -s "/tmp/ledger_err2_$$.txt" ]; then
+if [ "$LA_NOWF_EXIT" -ne 0 ] && [ -s "$VERIFY_TMP/ledger_err2.txt" ]; then
   check "ledger-append.sh: missing .localdev/workflow/ exits nonzero with stderr" "$PASS"
 else
   check "ledger-append.sh: missing .localdev/workflow/ exits nonzero with stderr" "$FAIL"
 fi
-rm -f "/tmp/ledger_err2_$$.txt"
+rm -f "$VERIFY_TMP/ledger_err2.txt"
 rm -rf "$TMPDIR_LA_NOWF"
 
 rm -rf "$TMPDIR_LA"
@@ -688,6 +728,14 @@ if [ "${SS_CHECK##* }" = "PASS" ]; then
   check "session-scan.sh injects standing.md verbatim, after the compaction notice (source=compact)" "$PASS"
 else
   check "session-scan.sh injects standing.md verbatim, after the compaction notice (source=compact)" "$FAIL"
+fi
+# Orders longer than the digest: the digest names the file, so they are not lost.
+for ((i = 0; i < 300; i++)); do echo "$i. keep rule number $i"; done > "$TMPDIR_SS/.localdev/workflow/standing.md"
+if (cd "$TMPDIR_SS" && echo '{"source":"startup"}' | bash "$SCRIPT_DIR/hooks/session-scan.sh" 2>/dev/null) \
+    | grep -q 'Read .localdev/workflow/standing.md before you start'; then
+  check "session-scan.sh points to standing.md when the orders do not fit the digest" "$PASS"
+else
+  check "session-scan.sh points to standing.md when the orders do not fit the digest" "$FAIL"
 fi
 rm -rf "$TMPDIR_SS"
 
@@ -839,14 +887,74 @@ else
   check "repo contains at least one skill" "$FAIL"
 fi
 
-# 7e -- repo hook scripts exist and pass bash syntax check
-for h in orchestrator.sh inject-agentic-context.sh allow-workflow-paths.sh session-scan.sh pre-compact.sh stop-ledger-audit.sh; do
-  if [ -f "$SCRIPT_DIR/hooks/$h" ] && bash -n "$SCRIPT_DIR/hooks/$h" 2>/dev/null; then
-    check "hooks/$h exists in repo and parses" "$PASS"
+# 7e -- every repo hook script passes the bash syntax check
+for f in "$SCRIPT_DIR"/hooks/*.sh; do
+  h="$(basename "$f")"
+  if bash -n "$f" 2>/dev/null; then
+    check "hooks/$h parses" "$PASS"
   else
-    check "hooks/$h exists in repo and parses" "$FAIL"
+    check "hooks/$h parses" "$FAIL"
   fi
 done
+
+# 7f -- the plugin and the shell installer run the same hooks: plugin.json
+#       names every hook in scripts/agentic-settings.py, and each file exists.
+if python3 "$SETTINGS_TOOL" plugin "$SCRIPT_DIR"; then
+  check "plugin.json runs every hook that settings.json runs, and each hook file exists" "$PASS"
+else
+  check "plugin.json runs every hook that settings.json runs, and each hook file exists" "$FAIL"
+fi
+
+# 7g -- plugin install: AGENTIC.md reaches the session in parts. Claude Code
+#       replaces a hook output over 10,000 characters with a short preview, and
+#       the file is longer. plugin.json starts the hook one time per part.
+INJECT_N=$(grep -c 'inject-agentic-context.sh' "$SCRIPT_DIR/.claude-plugin/plugin.json")
+INJECT_OK=0
+: > "$VERIFY_TMP/agentic-parts"
+for n in $(seq "$INJECT_N"); do
+  HOME="$VERIFY_TMP/no-home" CLAUDE_CONFIG_DIR='' bash "$SCRIPT_DIR/hooks/inject-agentic-context.sh" "$n" \
+    > "$VERIFY_TMP/agentic-part" 2>/dev/null
+  [ "$(wc -c < "$VERIFY_TMP/agentic-part")" -le 10000 ] || INJECT_OK=1
+  cat "$VERIFY_TMP/agentic-part" >> "$VERIFY_TMP/agentic-parts"
+done
+cmp -s "$VERIFY_TMP/agentic-parts" "$SCRIPT_DIR/AGENTIC.md" || INJECT_OK=1
+check "plugin: the $INJECT_N AGENTIC.md parts join to the full file, each under 10,000 characters" "$INJECT_OK"
+
+# 7h -- plugin install: the allow hook approves a write only on the working
+#       paths of the project. A link out of the ledger folder and the ledger
+#       of another project get no decision, so the permission prompt shows.
+AW_DIR=$(agentic_native_path "$(cd "$(mktemp -d)" && pwd -P)")
+mkdir -p "$AW_DIR/proj/.localdev/workflow" "$AW_DIR/proj/docs" "$AW_DIR/outside"
+AW_CWD="$AW_DIR/proj"
+allow_hook() {
+  printf '{"cwd":"%s","tool_input":{"file_path":"%s"}}' "$AW_CWD" "$1" \
+    | bash "$SCRIPT_DIR/hooks/allow-workflow-paths.sh" 2>/dev/null
+}
+AW_OK=0
+allow_hook "$AW_DIR/proj/.localdev/workflow/todo.md" | grep -q '"allow"' || AW_OK=1
+allow_hook ".localdev/workflow/handoffs/x.md" | grep -q '"allow"' || AW_OK=1
+allow_hook "docs/KNOWN_ISSUES.md" | grep -q '"allow"' || AW_OK=1
+check "allow hook: approves the ledger files and docs/KNOWN_ISSUES.md of the project" "$AW_OK"
+AW_OK=0
+[ -z "$(allow_hook "$AW_DIR/proj/.localdev/workflow/../../../outside/x")" ] || AW_OK=1
+[ -z "$(allow_hook "$AW_DIR/outside/.localdev/workflow/x.sh")" ] || AW_OK=1
+[ -z "$(allow_hook "$AW_DIR/proj/src/app.py")" ] || AW_OK=1
+# Windows without Developer Mode makes a copy, not a link: no link, no case.
+ln -s "$AW_DIR/outside" "$AW_DIR/proj/.localdev/workflow/notes" 2>/dev/null
+if [ -L "$AW_DIR/proj/.localdev/workflow/notes" ]; then
+  [ -z "$(allow_hook "$AW_DIR/proj/.localdev/workflow/notes/authorized_keys")" ] || AW_OK=1
+fi
+# A repository can ship .localdev or KNOWN_ISSUES.md as a link: git stores links.
+AW_CWD="$AW_DIR/proj2"
+mkdir -p "$AW_CWD/docs"
+ln -s "$AW_DIR/outside" "$AW_CWD/.localdev" 2>/dev/null
+ln -s "$AW_DIR/outside/rc" "$AW_CWD/docs/KNOWN_ISSUES.md" 2>/dev/null
+if [ -L "$AW_CWD/.localdev" ]; then
+  [ -z "$(allow_hook ".localdev/workflow/x.md")" ] || AW_OK=1
+  [ -z "$(allow_hook "docs/KNOWN_ISSUES.md")" ] || AW_OK=1
+fi
+check "allow hook: no decision for a link out of the project, another project, or a source file" "$AW_OK"
+rm -rf "$AW_DIR"
 
 if [ -f "$SCRIPT_DIR/scripts/ledger-append.sh" ] && bash -n "$SCRIPT_DIR/scripts/ledger-append.sh" 2>/dev/null; then
   check "scripts/ledger-append.sh exists in repo and parses" "$PASS"
@@ -862,10 +970,10 @@ fi
 for skill_dir in "$SCRIPT_DIR/skills"/*/; do
   [ -d "$skill_dir" ] || continue
   s="$(basename "$skill_dir")"
-  if test -f ~/.claude/skills/"$s"/SKILL.md; then
-    check "~/.claude/skills/$s/SKILL.md exists" "$PASS"
+  if test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; then
+    check "$CLAUDE_DIR/skills/$s/SKILL.md exists" "$PASS"
   else
-    check "~/.claude/skills/$s/SKILL.md exists" "$FAIL"
+    check "$CLAUDE_DIR/skills/$s/SKILL.md exists" "$FAIL"
   fi
 done
 
@@ -878,7 +986,7 @@ done
 #             a failure, not a pass -- that is the vacuous case.
 # ---------------------------------------------------------------------------
 
-if python3 - ~/.claude/AGENTIC.md <<'PYEOF'
+if python3 - "$CLAUDE_DIR/AGENTIC.md" <<'PYEOF'
 import os, re, sys
 path = os.path.expanduser(sys.argv[1])
 if not os.path.isfile(path):
@@ -892,40 +1000,20 @@ if missing:
 sys.exit(1 if (missing or not rel) else 0)
 PYEOF
 then
-  check "installed AGENTIC.md: every relative doc link resolves under ~/.claude/" "$PASS"
+  check "installed AGENTIC.md: every relative doc link resolves under $CLAUDE_DIR/" "$PASS"
 else
-  check "installed AGENTIC.md: every relative doc link resolves under ~/.claude/" "$FAIL"
+  check "installed AGENTIC.md: every relative doc link resolves under $CLAUDE_DIR/" "$FAIL"
 fi
 
 # ---------------------------------------------------------------------------
-# Check 9 -- settings.json permissions.allow contains framework globs and
-#            does NOT contain any stale .claude/mytasks glob
+# Check 9 -- settings.json permissions.allow does NOT contain a Write(path)
+#            rule or a stale .claude/mytasks glob (Check 4 covers the globs
+#            that must be there)
 # ---------------------------------------------------------------------------
-
-if python3 - ~/.claude/settings.json <<'PYEOF'
-import json, sys, os
-path = sys.argv[1]
-if not os.path.isfile(path):
-    sys.exit(1)
-data = json.load(open(path))
-allow = data.get("permissions", {}).get("allow", [])
-REQUIRED = [
-    "Edit(.localdev/workflow/**)",
-    "Edit(.localdev/workflow/handoffs/**)",
-    "Edit(docs/KNOWN_ISSUES.md)",
-]
-missing = [g for g in REQUIRED if g not in allow]
-sys.exit(1 if missing else 0)
-PYEOF
-then
-  check "settings.json permissions.allow contains the 3 framework Edit globs" "$PASS"
-else
-  check "settings.json permissions.allow contains the 3 framework Edit globs" "$FAIL"
-fi
 
 # Claude Code matches file permissions only against Edit(path) rules and
 # warns at startup about every Write(path) rule, so none may remain.
-if python3 - ~/.claude/settings.json <<'PYEOF'
+if python3 - "$CLAUDE_DIR/settings.json" <<'PYEOF'
 import json, sys, os
 path = sys.argv[1]
 if not os.path.isfile(path):
@@ -943,7 +1031,7 @@ else
   check "settings.json permissions.allow contains NO Write(path) rules" "$FAIL"
 fi
 
-if python3 - ~/.claude/settings.json <<'PYEOF'
+if python3 - "$CLAUDE_DIR/settings.json" <<'PYEOF'
 import json, sys, os
 path = sys.argv[1]
 if not os.path.isfile(path):

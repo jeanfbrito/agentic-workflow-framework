@@ -59,8 +59,9 @@ the reason as a comment above the entry.
 
 ## The hook
 
-The framework installs `harness_leaks.py --hook` as a PreToolUse hook on
-`Edit|Write|MultiEdit|Bash`. It gives advice and never blocks:
+The framework runs `harness_leaks.py --hook` as a PreToolUse hook on
+`Edit|Write|MultiEdit|Bash`. The wrapper `hooks/harness-leak-advisor.sh` starts
+it, so that Windows uses a real Python. It gives advice and never blocks:
 
 - On an edit to an agent-facing file of a shared repository, it reports each
   personal tool that the new text adds. It ignores the tools already there.

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # install.sh -- Agentic Workflow Framework global installer
 # Idempotent: safe to re-run; overwrites framework files, preserves existing
-# CLAUDE.md content. settings.json hook entries are deduped by stable marker
-# (filter-then-append) so re-running never duplicates and self-heals stale entries.
-# Skills under skills/ are installed dynamically -- new skills need no installer edit.
+# CLAUDE.md content. scripts/agentic-settings.py patches settings.json: it
+# replaces this framework's own hook entries, matched by the hook path in the
+# Claude config folder, and it does not touch the entries of other tools.
+# Agents, commands, hook files and skills install by loops over the repo
+# folders -- a new file needs no installer edit.
 # permissions.allow is patched: stale .claude/mytasks globs are removed, framework
 # .localdev/workflow and docs/KNOWN_ISSUES.md globs are added (no duplicates).
+# CLAUDE_CONFIG_DIR, when set, is the install folder in place of ~/.claude.
 
 set -euo pipefail
 shopt -s nullglob
@@ -38,13 +41,22 @@ for arg in "$@"; do
       echo "  --link            Accepted for older scripts. Same as the default."
       echo "  --wiki-dir=PATH   Folder for wiki pages (an Obsidian vault or any folder"
       echo "                    of Markdown notes). Saved in ~/.claude/agentic-config.json."
+      echo "  CLAUDE_CONFIG_DIR, when set, is the install folder in place of ~/.claude."
       exit 0
+      ;;
+    *)
+      # A typing error such as --coppy must not become a default link install.
+      echo "ERROR: unknown option: $arg (see ./install.sh --help)" >&2
+      exit 2
       ;;
   esac
 done
 
+# The Claude Code config folder: settings.json, CLAUDE.md, hooks and skills.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
 if [ "$YES" -eq 0 ]; then
-  printf 'Install Agentic Workflow Framework globally to ~/.claude/? (y/N) '
+  printf 'Install Agentic Workflow Framework globally to %s/? (y/N) ' "$CLAUDE_DIR"
   read -r REPLY
   case "$REPLY" in
     y|Y|yes|YES|Yes) ;;
@@ -70,6 +82,11 @@ if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&
   fi
   exit 1
 fi
+
+SETTINGS_TOOL="$SCRIPT_DIR/scripts/agentic-settings.py"
+SETTINGS_JSON="$CLAUDE_DIR/settings.json"
+# Stop before any change when settings.json cannot be patched (invalid JSON).
+python3 "$SETTINGS_TOOL" check "$SETTINGS_JSON"
 
 if ! command -v jq >/dev/null 2>&1; then
   JQ_MISSING=1
@@ -111,10 +128,7 @@ fi
 # 2. Directories
 # ---------------------------------------------------------------------------
 
-mkdir -p ~/.claude/agents
-mkdir -p ~/.claude/commands
-mkdir -p ~/.claude/hooks
-mkdir -p ~/.claude/skills
+mkdir -p "$CLAUDE_DIR/agents" "$CLAUDE_DIR/commands" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/skills"
 
 # ---------------------------------------------------------------------------
 # 3. Copy (or link) framework files
@@ -124,44 +138,37 @@ link_path() {
   ln -sfn "$1" "$2"
 }
 
+CORE_COUNT=0
 install_file() {
   local src="$1"
   local dst="$2"
   if [ "$LINK" -eq 1 ]; then
     link_path "$src" "$dst"
   else
+    # An earlier link install left a link to this same file, and `cp` onto
+    # that link fails ("are identical"). Remove the old entry first.
+    rm -f "$dst"
     cp "$src" "$dst"
   fi
+  CORE_COUNT=$((CORE_COUNT + 1))
 }
 
-install_file "$SCRIPT_DIR/AGENTIC.md"                    ~/.claude/AGENTIC.md
+install_file "$SCRIPT_DIR/AGENTIC.md" "$CLAUDE_DIR/AGENTIC.md"
 
-# Agents and commands install dynamically -- adding a new agents/<name>.md or
-# commands/<name>.md to the repo needs no installer edit, just a re-run.
-AGENT_COUNT=0
+# Agents, commands and hook files install dynamically -- a new file in the repo
+# needs no installer edit, just a re-run. A hook that settings.json must run
+# also needs a row in scripts/agentic-settings.py.
 for agent_src in "$SCRIPT_DIR/agents"/*.md; do
-  install_file "$agent_src" ~/.claude/agents/"$(basename "$agent_src")"
-  AGENT_COUNT=$((AGENT_COUNT + 1))
+  install_file "$agent_src" "$CLAUDE_DIR/agents/$(basename "$agent_src")"
 done
-
-COMMAND_COUNT=0
 for cmd_src in "$SCRIPT_DIR/commands"/*.md; do
-  install_file "$cmd_src" ~/.claude/commands/"$(basename "$cmd_src")"
-  COMMAND_COUNT=$((COMMAND_COUNT + 1))
+  install_file "$cmd_src" "$CLAUDE_DIR/commands/$(basename "$cmd_src")"
 done
-
-install_file "$SCRIPT_DIR/hooks/orchestrator.sh"         ~/.claude/hooks/orchestrator.sh
-install_file "$SCRIPT_DIR/hooks/session-scan.sh"         ~/.claude/hooks/session-scan.sh
-install_file "$SCRIPT_DIR/hooks/pre-compact.sh"          ~/.claude/hooks/pre-compact.sh
-install_file "$SCRIPT_DIR/hooks/stop-ledger-audit.sh"    ~/.claude/hooks/stop-ledger-audit.sh
-install_file "$SCRIPT_DIR/scripts/ledger-append.sh"      ~/.claude/hooks/ledger-append.sh
-install_file "$SCRIPT_DIR/hooks/skill-review-nudge.sh"   ~/.claude/hooks/skill-review-nudge.sh
-install_file "$SCRIPT_DIR/hooks/test-run-advisor.sh"     ~/.claude/hooks/test-run-advisor.sh
-install_file "$SCRIPT_DIR/hooks/push-run-advisor.sh"     ~/.claude/hooks/push-run-advisor.sh
-install_file "$SCRIPT_DIR/hooks/format-check-advisor.sh" ~/.claude/hooks/format-check-advisor.sh
-install_file "$SCRIPT_DIR/hooks/gitnexus-scope.cjs"     ~/.claude/hooks/gitnexus-scope.cjs
-install_file "$SCRIPT_DIR/hooks/struggle-advisor.sh"     ~/.claude/hooks/struggle-advisor.sh
-install_file "$SCRIPT_DIR/hooks/agentic-python.sh"       ~/.claude/hooks/agentic-python.sh
+# No chmod: `cp` keeps the executable bit, and settings.json starts each hook
+# through `bash` or `node`.
+for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+  install_file "$hook_src" "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
+done
 
 # ---------------------------------------------------------------------------
 # 3b. Skills -- dynamic install (loop over skills/*/)
@@ -174,12 +181,12 @@ for skill_src in "$SCRIPT_DIR/skills"/*/; do
   [ -d "$skill_src" ] || continue
   skill_src="${skill_src%/}"
   skill_name="$(basename "$skill_src")"
+  # No trailing slash: when the old entry is a link, only the link goes.
+  rm -rf "${CLAUDE_DIR:?}/skills/$skill_name"
   if [ "$LINK" -eq 1 ]; then
-    rm -rf ~/.claude/skills/"$skill_name"
-    link_path "$skill_src" ~/.claude/skills/"$skill_name"
+    link_path "$skill_src" "$CLAUDE_DIR/skills/$skill_name"
   else
-    rm -rf ~/.claude/skills/"$skill_name"
-    cp -R "$skill_src" ~/.claude/skills/"$skill_name"
+    cp -R "$skill_src" "$CLAUDE_DIR/skills/$skill_name"
   fi
   INSTALLED_SKILLS+=("$skill_name")
 done
@@ -189,28 +196,13 @@ done
 {
   for s in "${INSTALLED_SKILLS[@]}"; do echo "$s"; done
   for cmd_src in "$SCRIPT_DIR/commands"/*.md; do basename "$cmd_src" .md; done
-} > ~/.claude/skills/.agentic-framework-skills
-
-# ---------------------------------------------------------------------------
-# 4. Executable bit
-# ---------------------------------------------------------------------------
-
-chmod +x ~/.claude/hooks/orchestrator.sh
-chmod +x ~/.claude/hooks/session-scan.sh
-chmod +x ~/.claude/hooks/pre-compact.sh
-chmod +x ~/.claude/hooks/stop-ledger-audit.sh
-chmod +x ~/.claude/hooks/ledger-append.sh
-chmod +x ~/.claude/hooks/skill-review-nudge.sh
-chmod +x ~/.claude/hooks/test-run-advisor.sh
-chmod +x ~/.claude/hooks/push-run-advisor.sh
-chmod +x ~/.claude/hooks/format-check-advisor.sh
-chmod +x ~/.claude/hooks/struggle-advisor.sh
+} > "$CLAUDE_DIR/skills/.agentic-framework-skills"
 
 # ---------------------------------------------------------------------------
 # 5. CLAUDE.md -- backup + ensure @AGENTIC.md import line
 # ---------------------------------------------------------------------------
 
-CLAUDE_MD=~/.claude/CLAUDE.md
+CLAUDE_MD="$CLAUDE_DIR/CLAUDE.md"
 CLAUDE_MD_BACKUP="$CLAUDE_MD.bak.agentic-workflow-framework"
 
 if [ -f "$CLAUDE_MD" ] && [ ! -f "$CLAUDE_MD_BACKUP" ]; then
@@ -230,208 +222,25 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 6. settings.json -- backup + patch via python3
+# 6. settings.json -- backup + patch via scripts/agentic-settings.py
 # ---------------------------------------------------------------------------
 
-SETTINGS_JSON=~/.claude/settings.json
 SETTINGS_BACKUP="$SETTINGS_JSON.bak.agentic-workflow-framework"
 
 if [ -f "$SETTINGS_JSON" ] && [ ! -f "$SETTINGS_BACKUP" ]; then
   cp "$SETTINGS_JSON" "$SETTINGS_BACKUP"
 fi
 
-python3 - "$SETTINGS_JSON" <<'PYEOF'
-import json, sys, os
-
-path = sys.argv[1]
-
-# Read existing or start fresh
-if os.path.isfile(path) and os.path.getsize(path) > 0:
-    with open(path) as fh:
-        data = json.load(fh)
-else:
-    data = {}
-
-hooks = data.setdefault("hooks", {})
-
-
-def strip_framework(arr, marker):
-    """Filter-then-append idempotency: drop any pre-existing framework
-    entry (matched by a stable marker) so re-running never duplicates and
-    a changed command string self-heals instead of going stale."""
-    return [e for e in arr if marker not in json.dumps(e)]
-
-
-# --- SessionStart ---
-session_start = hooks.setdefault("SessionStart", [])
-ss_command = "bash ~/.claude/hooks/session-scan.sh"
-# Two markers: 'agentic: armed' catches the OLD pre-script inline blob (the
-# digest text used to be embedded directly in this command string) so an
-# upgrade replaces it instead of leaving a stale duplicate; 'session-scan.sh'
-# catches this entry itself so repeat installs stay idempotent.
-before_ss = len(session_start)
-session_start = strip_framework(session_start, 'agentic: armed')
-session_start = strip_framework(session_start, 'session-scan.sh')
-session_start.append({
-    "matcher": "",
-    "hooks": [{"type": "command", "command": ss_command}]
-})
-hooks["SessionStart"] = session_start
-print("SS_REPLACED" if before_ss > len(session_start) - 1 else "SS_ADDED")
-
-# --- SessionStart: weekly skill review ---
-# Marker 'skill-review-nudge.sh' identifies this entry.
-session_start = strip_framework(hooks["SessionStart"], 'skill-review-nudge.sh')
-session_start.append({
-    "matcher": "startup|resume",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/skill-review-nudge.sh", "timeout": 10}]
-})
-hooks["SessionStart"] = session_start
-
-# --- PreCompact ---
-pre_compact = hooks.setdefault("PreCompact", [])
-pc_command = "bash ~/.claude/hooks/pre-compact.sh"
-# Marker 'pre-compact.sh' identifies this framework's entry -- filter then
-# append keeps repeat installs idempotent.
-before_pc = len(pre_compact)
-pre_compact = strip_framework(pre_compact, 'pre-compact.sh')
-pre_compact.append({
-    "matcher": "",
-    "hooks": [{"type": "command", "command": pc_command}]
-})
-hooks["PreCompact"] = pre_compact
-print("PC_REPLACED" if before_pc > len(pre_compact) - 1 else "PC_ADDED")
-
-# --- Stop ---
-stop_hooks = hooks.setdefault("Stop", [])
-stop_command = "bash ~/.claude/hooks/stop-ledger-audit.sh"
-# Marker 'stop-ledger-audit.sh' identifies this framework's entry.
-before_stop = len(stop_hooks)
-stop_hooks = strip_framework(stop_hooks, 'stop-ledger-audit.sh')
-stop_hooks.append({
-    "matcher": "",
-    "hooks": [{"type": "command", "command": stop_command}]
-})
-hooks["Stop"] = stop_hooks
-print("STOP_REPLACED" if before_stop > len(stop_hooks) - 1 else "STOP_ADDED")
-
-# --- UserPromptSubmit ---
-user_prompt = hooks.setdefault("UserPromptSubmit", [])
-# Marker 'orchestrator.sh' is the stable path identifying this framework's entry.
-before_up = len(user_prompt)
-user_prompt = strip_framework(user_prompt, 'orchestrator.sh')
-user_prompt.append({
-    "matcher": "",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/orchestrator.sh"}]
-})
-hooks["UserPromptSubmit"] = user_prompt
-print("UP_REPLACED" if before_up > len(user_prompt) - 1 else "UP_ADDED")
-
-# --- PreToolUse: test-run advisor ---
-# Marker 'test-run-advisor.sh' identifies this entry.
-pre_tool = strip_framework(hooks.setdefault("PreToolUse", []), 'test-run-advisor.sh')
-pre_tool.append({
-    "matcher": "Bash",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/test-run-advisor.sh", "timeout": 5}]
-})
-hooks["PreToolUse"] = pre_tool
-
-# --- PreToolUse: push-run advisor ---
-# Marker 'push-run-advisor.sh' identifies this entry.
-pre_tool = strip_framework(hooks.setdefault("PreToolUse", []), 'push-run-advisor.sh')
-pre_tool.append({
-    "matcher": "Bash",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/push-run-advisor.sh", "timeout": 10}]
-})
-hooks["PreToolUse"] = pre_tool
-
-# --- PreToolUse: format-check advisor ---
-# Marker 'format-check-advisor.sh' identifies this entry.
-pre_tool = strip_framework(hooks.setdefault("PreToolUse", []), 'format-check-advisor.sh')
-pre_tool.append({
-    "matcher": "Bash",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/format-check-advisor.sh", "timeout": 20}]
-})
-hooks["PreToolUse"] = pre_tool
-
-# --- PreToolUse: GitNexus scope (fills repo/worktree in linked worktrees) ---
-# Marker 'gitnexus-scope.cjs' identifies this entry.
-pre_tool = strip_framework(hooks["PreToolUse"], 'gitnexus-scope.cjs')
-pre_tool.append({
-    "matcher": "mcp__gitnexus__.*",
-    "hooks": [{"type": "command", "command": "node ~/.claude/hooks/gitnexus-scope.cjs", "timeout": 5}]
-})
-hooks["PreToolUse"] = pre_tool
-
-# --- PreToolUse: harness-leak advisor (personal tools named in shared repos) ---
-# Marker 'harness_leaks.py' identifies this entry.
-pre_tool = strip_framework(hooks["PreToolUse"], 'harness_leaks.py')
-pre_tool.append({
-    "matcher": "Edit|Write|MultiEdit|Bash",
-    "hooks": [{"type": "command", "command": "python3 ~/.claude/skills/harness-leak-review/scripts/harness_leaks.py --hook", "timeout": 5}]
-})
-hooks["PreToolUse"] = pre_tool
-
-# --- PostToolUseFailure: struggle advisor ---
-# Marker 'struggle-advisor.sh' identifies this entry.
-post_fail = strip_framework(hooks.setdefault("PostToolUseFailure", []), 'struggle-advisor.sh')
-post_fail.append({
-    "matcher": "Bash",
-    "hooks": [{"type": "command", "command": "bash ~/.claude/hooks/struggle-advisor.sh", "timeout": 5}]
-})
-hooks["PostToolUseFailure"] = post_fail
-
-# --- permissions.allow ---
-# Ensure permissions and allow list exist, preserving all existing entries + order.
-perms = data.setdefault("permissions", {})
-allow = perms.setdefault("allow", [])
-
-# MIGRATE: drop stale .claude/mytasks globs (old path, replaced by .localdev/workflow)
-before_migrate = len(allow)
-allow = [g for g in allow if '.claude/mytasks' not in g]
-# MIGRATE: drop the Write(path) globs older installs granted. Claude Code
-# matches file permissions only against Edit(path) rules, which cover every
-# file-editing tool, and warns at startup about each Write(path) rule.
-LEGACY_WRITE_GLOBS = {
-    "Write(.localdev/workflow/**)",
-    "Write(.localdev/workflow/handoffs/**)",
-    "Write(docs/KNOWN_ISSUES.md)",
-}
-allow = [g for g in allow if g not in LEGACY_WRITE_GLOBS]
-migrated = before_migrate - len(allow)
-
-# GRANT: the 3 framework permission globs (add if missing, no duplicates)
-FRAMEWORK_GLOBS = [
-    "Edit(.localdev/workflow/**)",
-    "Edit(.localdev/workflow/handoffs/**)",
-    "Edit(docs/KNOWN_ISSUES.md)",
-]
-added = 0
-for glob in FRAMEWORK_GLOBS:
-    if glob not in allow:
-        allow.append(glob)
-        added += 1
-
-perms["allow"] = allow
-data["permissions"] = perms
-
-if migrated > 0:
-    print("PERMS_MIGRATED")
-if added > 0:
-    print(f"PERMS_ADDED:{added}")
-if migrated == 0 and added == 0:
-    print("PERMS_OK")
-
-with open(path, 'w') as fh:
-    json.dump(data, fh, indent=2)
-PYEOF
+# The hook entries and the permission globs are in scripts/agentic-settings.py.
+# The folder goes into settings.json as text, so Windows needs its native form.
+SETTINGS_SUMMARY=$(python3 "$SETTINGS_TOOL" install "$SETTINGS_JSON" "$(agentic_native_path "$CLAUDE_DIR")")
 
 # ---------------------------------------------------------------------------
 # 6b. Wiki folder -- personal config for the weekly skill review.
 #     Asked once. A reinstall keeps the saved value.
 # ---------------------------------------------------------------------------
 
-SKILL_REVIEW=~/.claude/skills/skill-review/scripts/skill_review.py
+SKILL_REVIEW="$CLAUDE_DIR/skills/skill-review/scripts/skill_review.py"
 WIKI_ACTION="kept"
 if [ -z "$WIKI_DIR" ] && [ "$YES" -eq 0 ] \
    && python3 "$SKILL_REVIEW" config | grep -q '"wiki_dir": null'; then
@@ -467,19 +276,18 @@ echo "--- Summary ---"
 echo ""
 
 SKILL_COUNT="${#INSTALLED_SKILLS[@]}"
-CORE_COUNT=$((11 + AGENT_COUNT + COMMAND_COUNT))  # AGENTIC.md + 9 hook files + ledger-append.sh + agents + commands
 if [ "$LINK" -eq 1 ]; then
-  echo "Framework files: linked -- $CORE_COUNT core symlinks + $SKILL_COUNT skill(s) to $SCRIPT_DIR"
+  echo "Framework files: linked -- $CORE_COUNT core symlinks + $SKILL_COUNT skill(s) in $CLAUDE_DIR/ to $SCRIPT_DIR"
   echo "  A git pull or a branch switch in that clone changes the install. Keep the clone in place."
 else
-  echo "Framework files: copied ($CORE_COUNT core files + $SKILL_COUNT skill(s) to ~/.claude/)"
+  echo "Framework files: copied ($CORE_COUNT core files + $SKILL_COUNT skill(s) to $CLAUDE_DIR/)"
 fi
 
 if [ "$SKILL_COUNT" -gt 0 ]; then
   echo ""
   echo "Skills installed (${SKILL_COUNT}):"
   for s in "${INSTALLED_SKILLS[@]}"; do
-    echo "  ~/.claude/skills/$s"
+    echo "  $CLAUDE_DIR/skills/$s"
   done
 fi
 
@@ -490,39 +298,17 @@ if [ -f "$CLAUDE_MD_BACKUP" ]; then
 fi
 
 echo ""
-echo "settings.json hook entries:"
-if grep -q 'session-scan.sh' "$SETTINGS_JSON" 2>/dev/null; then
-  echo "  hooks.SessionStart        -- budgeted ledger digest (present)"
-fi
-if grep -q 'skill-review-nudge.sh' "$SETTINGS_JSON" 2>/dev/null; then
-  echo "  hooks.SessionStart        -- weekly skill review nudge (present)"
-fi
-if grep -q 'pre-compact.sh' "$SETTINGS_JSON" 2>/dev/null; then
-  echo "  hooks.PreCompact          -- in-flight card snapshot (present)"
-fi
-if grep -q 'stop-ledger-audit.sh' "$SETTINGS_JSON" 2>/dev/null; then
-  echo "  hooks.Stop                -- ledger hygiene audit (present)"
-fi
-if grep -q 'orchestrator.sh' "$SETTINGS_JSON" 2>/dev/null; then
-  echo "  hooks.UserPromptSubmit    -- orchestrator reinforcement (present)"
-fi
-echo ""
-echo "settings.json permissions.allow:"
-python3 - "$SETTINGS_JSON" <<'PYEOF'
-import json, sys
-data = json.load(open(sys.argv[1]))
-globs = data.get("permissions", {}).get("allow", [])
-fw = [g for g in globs if '.localdev/workflow' in g or 'KNOWN_ISSUES' in g]
-stale = [g for g in globs if '.claude/mytasks' in g]
-for g in fw:
-    print(f"  {g}")
-if stale:
-    print(f"  WARNING: {len(stale)} stale .claude/mytasks glob(s) still present")
-if not fw:
-    print("  (no framework globs found -- check install output above)")
-PYEOF
+echo "$SETTINGS_SUMMARY"
 if [ -f "$SETTINGS_BACKUP" ]; then
   echo "  Backup: $SETTINGS_BACKUP (one-shot, preserved across reinstalls)"
+fi
+
+# The plugin runs the same hooks from its own folder. With both installs, each
+# hook runs two times.
+if grep -q '"agentic-workflow-framework@' "$CLAUDE_DIR/plugins/installed_plugins.json" 2>/dev/null; then
+  echo ""
+  echo "WARNING: the agentic-workflow-framework plugin is installed too, so each hook runs two times."
+  echo "  Keep one install path: remove the plugin with /plugin, or run ./uninstall.sh."
 fi
 
 echo ""

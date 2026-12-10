@@ -54,7 +54,10 @@ done < <({
 [ "${#files[@]}" -gt 0 ] || exit 0
 
 out=$(mktemp)
-(cd "$root" && $tool "${files[@]}" >"$out" 2>&1) &
+# exec: the subshell becomes the formatter, so the kill below stops the
+# formatter and not only its parent shell.
+# shellcheck disable=SC2086
+(cd "$root" && exec $tool "${files[@]}" >"$out" 2>&1) &
 pid=$!
 for _ in $(seq 1 150); do
   kill -0 "$pid" 2>/dev/null || break

@@ -28,6 +28,16 @@ dir=$(printf '%s' "$cmd" | sed -nE 's/.*git -C ([^ ]+) push.*/\1/p')
 [ -n "$dir" ] && cwd=$dir
 
 branch=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+# `git push <remote> <src>[:<dst>]` updates <dst>, which can be another branch
+# than the current one. Use it only when it is a local branch name: a tag, an
+# option value or a redirect falls back to the current branch.
+ref=$(printf '%s' "$cmd" | sed -nE 's/.*git( -C [^ ]+)? push(( +-[^ ]*)*) +[^ ;&|<>-][^ ;&|<>]* +([^ ;&|<>-][^ ;&|<>]*).*/\4/p')
+ref=${ref##*:}
+ref=${ref#+}
+ref=${ref#refs/heads/}
+if [ -n "$ref" ] && git -C "$cwd" show-ref --verify -q "refs/heads/$ref" 2>/dev/null; then
+  branch=$ref
+fi
 [ -z "$branch" ] || [ "$branch" = "HEAD" ] && exit 0
 
 if [ -n "${PUSH_ADVISOR_RUNS_JSON:-}" ]; then

@@ -71,3 +71,38 @@ agentic_native_path() {
     printf '%s\n' "$1"
   fi
 }
+
+# agentic_cd_workflow_root -- the ledger hooks read .localdev/workflow/ relative
+# to the current folder. Claude Code runs a hook in the session's current
+# folder, and that folder follows a Bash `cd`. This function moves to the
+# nearest folder that has the ledger: the current folder or a parent, up to the
+# repository root. When none has it, it moves to the folder where the session
+# started (CLAUDE_PROJECT_DIR). AGENTIC_HOOK_CWD keeps the original folder for
+# a check that must run there (git HEAD).
+agentic_cd_workflow_root() {
+  # ${PWD%/}: the root folder becomes "", so no test below starts with "//".
+  local d="${PWD%/}" up
+  # Windows: python.exe cannot use an MSYS path (/c/Users/...) as a folder.
+  if agentic_is_windows && command -v cygpath >/dev/null 2>&1; then
+    AGENTIC_HOOK_CWD=$(cygpath -m "$PWD")
+  else
+    AGENTIC_HOOK_CWD=$PWD
+  fi
+  export AGENTIC_HOOK_CWD
+  while [ ! -d "$d/.localdev/workflow" ]; do
+    up="${d%/*}"
+    # Stop at a repository root (.git is a folder there, and a file in a linked
+    # worktree) and at the top of the path. "/" is a stop too: on Windows a
+    # path that starts with "//" is a network path, and a test on it can take
+    # seconds.
+    if [ -e "$d/.git" ] || [ -z "$up" ] || [ "$up" = "/" ] || [ "$up" = "$d" ]; then
+      d="${CLAUDE_PROJECT_DIR:-}"
+      break
+    fi
+    d="$up"
+  done
+  if [ -n "$d" ] && [ -d "$d/.localdev/workflow" ]; then
+    cd "$d" 2>/dev/null || true
+  fi
+  return 0
+}

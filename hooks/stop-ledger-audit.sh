@@ -25,15 +25,19 @@ case "${BASH_SOURCE[0]}" in */* | *\\*) _agentic_lib="${BASH_SOURCE[0]%[/\\]*}/a
 #   5. an open card marked `- Tier: full` and no decisions.tsv row stamped
 #      at/after the session's first transcript timestamp (rate-limited)
 #
-# Rate limit (checks 4-5): each distinct warning fires once per session
-# (payload session_id, else transcript_path); state lives in
-# .localdev/workflow/.audit-nag-state.json.
+# Rate limit: each distinct warning goes to the same turn once per session
+# (payload session_id, else transcript_path). State lives in
+# .localdev/workflow/.audit-nag-state.json, one list per session, so two
+# sessions in one repository do not reset each other.
 #
 # Delivery: overwrites (never appends) .localdev/workflow/_audit-pending.md
-# -- session-scan.sh (SessionStart) injects it into the next digest and
-# deletes it. ALSO emits the same warnings same-turn via
-# hookSpecificOutput.additionalContext (confirmed honored for Stop). Never
-# uses decision:"block" -- hygiene warnings should not force continuation.
+# with every problem that is true now -- session-scan.sh (SessionStart) injects
+# it into the next digest and deletes it. When nothing is wrong any more, the
+# session that wrote the file removes it, so the next session does not get a
+# warning that is already fixed. The warnings that are new for this session
+# also go to the same turn via hookSpecificOutput.additionalContext (confirmed
+# honored for Stop). Never uses decision:"block" -- hygiene warnings should
+# not force continuation.
 #
 # Must be fast (<1s) and NEVER block the stop: always exits 0. Skips
 # entirely when .localdev/workflow/ is absent, transcript_path is
@@ -50,6 +54,9 @@ set -uo pipefail
 # otherwise starve sys.stdin.read() of the piped JSON).
 HOOK_STDIN_JSON="$(cat)"
 export HOOK_STDIN_JSON
+
+# The current folder follows a Bash `cd`. Move to the folder that has the ledger.
+declare -F agentic_cd_workflow_root >/dev/null && agentic_cd_workflow_root
 
 python3 <<'PYEOF' || true
 import datetime
@@ -105,12 +112,12 @@ def scan_transcript(transcript_path):
                     continue
                 if item.get("type") != "tool_use":
                     continue
-                if item.get("name") not in ("Write", "Edit"):
+                if item.get("name") not in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
                     continue
                 tool_input = item.get("input")
                 if not isinstance(tool_input, dict):
                     continue
-                fp = tool_input.get("file_path")
+                fp = tool_input.get("file_path") or tool_input.get("notebook_path")
                 if not fp or not isinstance(fp, str):
                     continue
                 norm = os.path.normpath(fp)
@@ -120,8 +127,8 @@ def scan_transcript(transcript_path):
                     if norm.endswith("/todo.md") or norm == "todo.md":
                         todo_written = True
                     continue  # ledger writes don't count toward the file signal
-                if norm.startswith("/private/tmp/") or "/private/tmp/" in norm:
-                    continue  # scratchpad writes don't count either
+                if "/private/tmp/" in norm or "/tmp/claude-" in norm:
+                    continue  # scratchpad writes don't count either (macOS, Linux)
                 written_files.add(norm)
 
     return written_files, todo_written, first_ts, parsed_any
@@ -159,7 +166,7 @@ def main():
     if not parsed_any:
         return  # transcript was fully unreadable -- no signal, no warning
 
-    warnings = []
+    candidates = []  # (rate-limit key, warning) for each problem that is true now
 
     # Check 1 -- >=3 non-ledger files written AND done.md stale.
     if len(written_files) >= 3:
@@ -180,10 +187,11 @@ def main():
             first_ts_epoch is not None and done_mtime < first_ts_epoch
         )
         if stale:
-            warnings.append(
+            candidates.append((
+                "done-stale",
                 f"{len(written_files)} files changed but done.md has no new "
-                "entry — append the completion entry or write a handoff"
-            )
+                "entry — append the completion entry or write a handoff",
+            ))
 
     # Check 2 -- [doing] card(s) left open, todo.md never touched this session.
     todo_path = os.path.join(WORKFLOW_DIR, "todo.md")
@@ -198,10 +206,11 @@ def main():
         except Exception:
             doing_titles = []
     if doing_titles and not todo_written:
-        warnings.append(
+        candidates.append((
+            "doing|" + "|".join(doing_titles),
             "card(s) left [doing]: " + ", ".join(doing_titles)
-            + " — close to done.md, mark [blocked] with a blockers.md entry, or hand off"
-        )
+            + " — close to done.md, mark [blocked] with a blockers.md entry, or hand off",
+        ))
 
     # Check 3 -- blockers.md / todo.md [blocked] consistency, both directions.
     blockers_path = os.path.join(WORKFLOW_DIR, "blockers.md")
@@ -226,11 +235,13 @@ def main():
         except Exception:
             has_blocked_card = False
     if has_blocker_entries and not has_blocked_card:
-        warnings.append("blockers.md has entries but todo.md has no matching [blocked] card")
+        candidates.append(("blockers-no-card",
+                           "blockers.md has entries but todo.md has no matching [blocked] card"))
     elif has_blocked_card and not has_blocker_entries:
-        warnings.append("todo.md has a [blocked] card but blockers.md has no entries")
+        candidates.append(("card-no-blocker",
+                           "todo.md has a [blocked] card but blockers.md has no entries"))
 
-    # Checks 4-5 -- per-card checks over open cards, rate-limited.
+    # Checks 4-5 -- per-card checks over open cards.
     open_cards = []  # (title, verified_sha, is_full_tier)
     if os.path.isfile(todo_path):
         try:
@@ -255,17 +266,20 @@ def main():
         except Exception:
             open_cards = []
 
-    candidates = []  # (rate-limit key, warning)
-
     if any(c[1] for c in open_cards):
+        # HEAD of the folder where the session works. That folder can be a
+        # linked worktree, and the ledger can be in the main checkout.
         head = None
-        try:
-            head = subprocess.run(
-                ["git", "rev-parse", "--short", "HEAD"],
-                capture_output=True, text=True, timeout=2,
-            ).stdout.strip().lower() or None
-        except Exception:
-            head = None
+        for git_cwd in (os.environ.get("AGENTIC_HOOK_CWD") or None, None):
+            try:
+                head = subprocess.run(
+                    ["git", "rev-parse", "--short", "HEAD"],
+                    capture_output=True, text=True, timeout=2, cwd=git_cwd,
+                ).stdout.strip().lower() or None
+            except Exception:
+                head = None
+            if head:
+                break
         if head:
             for title, sha, _ in open_cards:
                 if sha and not (sha.startswith(head) or head.startswith(sha)):
@@ -305,42 +319,66 @@ def main():
                         " — log one: ledger-append.sh decision <phase> <decision> <why> <evidence> <result>",
                     ))
 
-    if candidates:
-        session_key = payload.get("session_id") or transcript_path
-        state_path = os.path.join(WORKFLOW_DIR, ".audit-nag-state.json")
+    # State: {"fired": {session: [keys]}, "pending_by": session}. One list per
+    # session, so a second session in the same repository does not reset it.
+    session_key = payload.get("session_id") or transcript_path
+    state_path = os.path.join(WORKFLOW_DIR, ".audit-nag-state.json")
+    try:
+        with open(state_path) as fh:
+            state = json.load(fh)
+        fired_by = state.get("fired")
+        if isinstance(fired_by, list):  # the state of an older version: one session
+            fired_by = {str(state.get("session")): fired_by}
+        if not isinstance(fired_by, dict):
+            raise ValueError
+        pending_by = state.get("pending_by")
+    except Exception:
+        fired_by, pending_by = {}, None
+    fired = set(fired_by.pop(session_key, None) or [])
+
+    def save_state():
+        fired_by[session_key] = sorted(fired)
+        for old in list(fired_by)[:-20]:  # keep the 20 sessions that stopped last
+            del fired_by[old]
         try:
-            with open(state_path) as fh:
-                state = json.load(fh)
-            if not isinstance(state, dict) or state.get("session") != session_key:
-                raise ValueError
-            fired = set(state.get("fired") or [])
+            with open(state_path, "w") as fh:
+                json.dump({"fired": fired_by, "pending_by": pending_by}, fh)
         except Exception:
-            fired = set()
-        fresh = [(k, w) for k, w in candidates if k not in fired]
-        if fresh:
-            warnings.extend(w for _, w in fresh)
-            fired.update(k for k, _ in fresh)
+            pass
+
+    pending_path = os.path.join(WORKFLOW_DIR, "_audit-pending.md")
+    if not candidates:
+        # Nothing is wrong now. Remove the pending file that this session
+        # wrote, so the next session does not get a warning that is fixed.
+        if pending_by == session_key:
+            pending_by = None
             try:
-                with open(state_path, "w") as fh:
-                    json.dump({"session": session_key, "fired": sorted(fired)}, fh)
-            except Exception:
+                os.remove(pending_path)
+            except OSError:
                 pass
+            save_state()
+        return
 
-    if not warnings:
-        return  # nothing to report -- emit nothing, leave any absent file absent
-
-    body = "ACTION REQUIRED\n\n" + "\n".join(f"- {w}" for w in warnings) + "\n"
+    def body(items):
+        return "ACTION REQUIRED\n\n" + "\n".join(f"- {w}" for _, w in items) + "\n"
 
     try:
-        with open(os.path.join(WORKFLOW_DIR, "_audit-pending.md"), "w") as fh:
-            fh.write(body)
+        with open(pending_path, "w") as fh:
+            fh.write(body(candidates))
+        pending_by = session_key
     except Exception:
         pass
+
+    fresh = [(k, w) for k, w in candidates if k not in fired]
+    fired.update(k for k, _ in fresh)
+    save_state()
+    if not fresh:
+        return  # each warning goes to the same turn once per session
 
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "Stop",
-            "additionalContext": body.rstrip("\n"),
+            "additionalContext": body(fresh).rstrip("\n"),
         }
     }))
 

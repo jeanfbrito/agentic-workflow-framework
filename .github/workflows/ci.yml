@@ -15,11 +15,11 @@ jobs:
         # SC2088 (tilde in quotes not expanded) is accepted throughout the
         # install/uninstall scripts -- they intentionally document literal
         # paths like "~/.claude/..." in echo strings.
-        run: shellcheck -e SC2088 install.sh verify.sh uninstall.sh hooks/*.sh .githooks/commit-msg
+        run: shellcheck -e SC2088 install.sh verify.sh uninstall.sh hooks/*.sh scripts/*.sh .githooks/commit-msg
 
       - name: Bash syntax check
         run: |
-          for f in install.sh verify.sh uninstall.sh hooks/*.sh .githooks/commit-msg; do
+          for f in install.sh verify.sh uninstall.sh hooks/*.sh scripts/*.sh .githooks/commit-msg; do
             bash -n "$f"
           done
 
@@ -38,8 +38,11 @@ jobs:
             exit 1
           fi
 
-      - name: Python unit tests
-        run: python3 -I -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Python unit tests (every test folder)
+        run: |
+          for d in tests hooks/tests skills/*/tests; do
+            python3 -I -m unittest discover -s "$d" -p 'test_*.py' -v
+          done
 
       - name: Set temp HOME for install/uninstall smoke tests
         run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
@@ -57,12 +60,24 @@ jobs:
           bash uninstall.sh --yes
           test -f AGENTIC.md
 
-      - name: Install --copy smoke test
+      - name: Install --copy smoke test (over a link install)
+        # `cp` onto a link to the same file fails, so --copy must replace the links.
         run: |
+          bash install.sh --yes
           bash install.sh --yes --copy
           [ ! -L "$HOME/.claude/AGENTIC.md" ] || { echo "--copy made a link" >&2; exit 1; }
-          bash verify.sh
           bash uninstall.sh --yes
+
+      - name: CLAUDE_CONFIG_DIR smoke test (from another folder)
+        run: |
+          repo="$PWD"
+          export HOME="$(mktemp -d)"
+          export CLAUDE_CONFIG_DIR="$HOME/claude config"
+          cd "$HOME"
+          bash "$repo/install.sh" --yes
+          bash "$repo/verify.sh"
+          bash "$repo/uninstall.sh" --yes
+          [ ! -e "$HOME/.claude" ] || { echo "the install wrote to ~/.claude" >&2; exit 1; }
 
   # Windows: Git Bash, the python.org interpreter as `python`, and no `python3`
   # guarantee. The same install, verify and uninstall smoke tests as Linux,
@@ -111,9 +126,9 @@ jobs:
           test -f skills/agentic-workflow/SKILL.md
           test -f AGENTIC.md
 
-      - name: Install --copy smoke test
+      - name: Install --copy smoke test (over a link install)
         run: |
+          bash install.sh --yes
           bash install.sh --yes --copy
           [ ! -L "$HOME/.claude/AGENTIC.md" ] || { echo "--copy made a link" >&2; exit 1; }
-          bash verify.sh
           bash uninstall.sh --yes

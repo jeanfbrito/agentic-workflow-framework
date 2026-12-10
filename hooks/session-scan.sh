@@ -47,6 +47,9 @@ set -uo pipefail
 HOOK_STDIN_JSON="$(cat)"
 export HOOK_STDIN_JSON
 
+# The current folder follows a Bash `cd`. Move to the folder that has the ledger.
+declare -F agentic_cd_workflow_root >/dev/null && agentic_cd_workflow_root
+
 python3 <<'PYEOF' || true
 import json
 import os
@@ -142,8 +145,12 @@ def main():
         except Exception:
             standing_text = ""
         if standing_text.strip():
-            add(["Standing orders (.localdev/workflow/standing.md):"]
-                + standing_text.split("\n"))
+            if not add(["Standing orders (.localdev/workflow/standing.md):"]
+                       + standing_text.split("\n")):
+                # Too long for the digest. Point to the file, so the orders
+                # still reach the agent.
+                add(["Standing orders are too long for this digest. "
+                     "Read .localdev/workflow/standing.md before you start."])
 
     # 1. Pending audit file -- verbatim (not clipped), then always deleted.
     audit_path = os.path.join(WORKFLOW_DIR, "_audit-pending.md")

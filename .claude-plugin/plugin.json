@@ -2,23 +2,41 @@
   "name": "agentic-workflow-framework",
   "version": "0.4.0",
   "description": "Multi-agent orchestration conventions: orchestrator mode, 10 subagent roles, slash commands, hooks.",
-  "author": { "name": "Jean Brito", "url": "https://github.com/jeanfbrito" },
+  "author": {
+    "name": "Jean Brito",
+    "url": "https://github.com/jeanfbrito"
+  },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-agentic-context.sh\"",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-agentic-context.sh\" 1",
             "timeout": 5,
             "statusMessage": "Loading agentic framework conventions..."
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-agentic-context.sh\" 2",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-agentic-context.sh\" 3",
+            "timeout": 5
           },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-scan.sh\"",
             "timeout": 5,
             "statusMessage": "Checking agentic session state..."
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-review-nudge.sh\"",
@@ -72,6 +90,58 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/allow-workflow-paths.sh\"",
             "timeout": 5,
             "statusMessage": "Framework path check..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/test-run-advisor.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/push-run-advisor.sh\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/format-check-advisor.sh\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__gitnexus__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/gitnexus-scope.cjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/harness-leak-advisor.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/struggle-advisor.sh\"",
+            "timeout": 5
           }
         ]
       }

@@ -63,7 +63,7 @@ pages with the rules in "Writing a wiki page".
 ## Step 3b: Missed skills
 
 The report lists main sessions that searched old transcripts
-(`~/.claude/projects/*.jsonl`) with no transcript-reading skill running. An
+(`~/.claude/projects/*/*.jsonl`) with no transcript-reading skill running. An
 agent does that to find how a job was done before, so the job repeats and has
 no skill. For each one:
 
@@ -94,8 +94,9 @@ line per skill with its reason. Then run `SR reviewed`.
 ## Optional: quality pass
 
 The counts above show which skills run. They do not show how well a skill
-did its job. When the user asks for a quality grade, follow the procedure in
-`~/Github/agent-skills/skill-checkup/SKILL.md`. It samples recent transcripts, scores efficiency and code quality
+did its job. When the user asks for a quality grade, use the `skill-checkup`
+skill from [jeanfbrito/agent-skills](https://github.com/jeanfbrito/agent-skills).
+If it is not installed, say so. It samples recent transcripts, scores efficiency and code quality
 with its own scripts, and drafts SKILL.md edits. Apply each edit only with the
 user's approval, through `update-skill`.
 

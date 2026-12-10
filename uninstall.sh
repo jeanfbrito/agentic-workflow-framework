@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # uninstall.sh -- Agentic Workflow Framework global uninstaller
-# Removes the framework files + skills/ dirs from ~/.claude/ and strips
-# hook/import entries and framework permission globs from settings.json.
-# Does NOT remove ~/.claude/agents/, ~/.claude/commands/, ~/.claude/hooks/,
-# or ~/.claude/skills/ directories -- they may contain non-framework files.
+# Removes the framework files and skill folders from the Claude config folder
+# (~/.claude, or CLAUDE_CONFIG_DIR when set), the @AGENTIC.md import from
+# CLAUDE.md, and the framework's hook entries and permission globs from
+# settings.json. The hooks of other tools stay: scripts/agentic-settings.py
+# removes an entry only when its command names a hook file in that folder.
+# Does NOT remove the agents/, commands/, hooks/ or skills/ folders -- they
+# may contain non-framework files.
 #
 # Default: surgical strip of framework-added lines/entries only -- preserves
 # anything you added to CLAUDE.md / settings.json after installing.
@@ -16,15 +19,6 @@ shopt -s nullglob
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Windows: defines `python3` when only `python` or `py` is a real Python 3.
-# shellcheck source=hooks/agentic-python.sh
-. "$SCRIPT_DIR/hooks/agentic-python.sh"
-
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
-  echo "ERROR: Python 3.8 or later is required, and none was found." >&2
-  exit 1
-fi
-
 # ---------------------------------------------------------------------------
 # 1. Confirmation
 # ---------------------------------------------------------------------------
@@ -35,11 +29,39 @@ for arg in "$@"; do
   case "$arg" in
     --yes|-y) YES=1 ;;
     --restore-backup) RESTORE_BACKUP=1 ;;
+    --help|-h)
+      echo "Usage: ./uninstall.sh [--yes|-y] [--restore-backup]"
+      echo ""
+      echo "  --yes, -y          Skip the confirmation prompt."
+      echo "  --restore-backup   Put back the CLAUDE.md and settings.json that were there"
+      echo "                     before the first install. Every later edit is lost."
+      echo "  CLAUDE_CONFIG_DIR, when set, is the install folder in place of ~/.claude."
+      exit 0
+      ;;
+    *)
+      echo "ERROR: unknown option: $arg (see ./uninstall.sh --help)" >&2
+      exit 2
+      ;;
   esac
 done
 
+# Windows: defines `python3` when only `python` or `py` is a real Python 3.
+# shellcheck source=hooks/agentic-python.sh
+. "$SCRIPT_DIR/hooks/agentic-python.sh"
+
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+  echo "ERROR: Python 3.8 or later is required, and none was found." >&2
+  exit 1
+fi
+
+# The Claude Code config folder (see install.sh).
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+SETTINGS_TOOL="$SCRIPT_DIR/scripts/agentic-settings.py"
+SETTINGS_JSON="$CLAUDE_DIR/settings.json"
+SETTINGS_NAMED_BACKUP="$SETTINGS_JSON.bak.agentic-workflow-framework"
+
 if [ "$YES" -eq 0 ]; then
-  printf 'Remove Agentic Workflow Framework from ~/.claude/? (y/N) '
+  printf 'Remove Agentic Workflow Framework from %s/? (y/N) ' "$CLAUDE_DIR"
   read -r REPLY
   case "$REPLY" in
     y|Y|yes|YES|Yes) ;;
@@ -47,13 +69,18 @@ if [ "$YES" -eq 0 ]; then
   esac
 fi
 
+# Stop before any change when settings.json cannot be patched (invalid JSON).
+# A restore from the backup does not read the current file.
+if [ "$RESTORE_BACKUP" -eq 0 ] || [ ! -f "$SETTINGS_NAMED_BACKUP" ]; then
+  python3 "$SETTINGS_TOOL" check "$SETTINGS_JSON"
+fi
+
 echo "Uninstalling Agentic Workflow Framework..."
 
 # ---------------------------------------------------------------------------
 # 2. Remove framework files
-#    Agent/command lists are derived from the repo (agents/*.md,
-#    commands/*.md), mirroring install.sh's dynamic loops, so removals stay
-#    in sync with the roster without a manual edit here.
+#    The lists come from the repo folders, as in install.sh, so removals stay
+#    in sync with the installer without a manual edit here.
 # ---------------------------------------------------------------------------
 
 REMOVED=()
@@ -61,64 +88,47 @@ SKIPPED=()
 
 remove_file() {
   local f="$1"
-  if [ -f "$f" ]; then
-    rm "$f"
+  # -L: a link whose target is gone (the clone moved) is still an installed file.
+  if [ -f "$f" ] || [ -L "$f" ]; then
+    rm -f "$f"
     REMOVED+=("$f")
   else
     SKIPPED+=("$f")
   fi
 }
 
-remove_file ~/.claude/AGENTIC.md
+remove_file "$CLAUDE_DIR/AGENTIC.md"
 for agent_src in "$SCRIPT_DIR"/agents/*.md; do
-  remove_file ~/.claude/agents/"$(basename "$agent_src")"
+  remove_file "$CLAUDE_DIR/agents/$(basename "$agent_src")"
 done
 for cmd_src in "$SCRIPT_DIR"/commands/*.md; do
-  remove_file ~/.claude/commands/"$(basename "$cmd_src")"
+  remove_file "$CLAUDE_DIR/commands/$(basename "$cmd_src")"
 done
-remove_file ~/.claude/hooks/orchestrator.sh
-remove_file ~/.claude/hooks/session-scan.sh
-remove_file ~/.claude/hooks/pre-compact.sh
-remove_file ~/.claude/hooks/stop-ledger-audit.sh
-remove_file ~/.claude/hooks/ledger-append.sh
-remove_file ~/.claude/hooks/skill-review-nudge.sh
-remove_file ~/.claude/hooks/test-run-advisor.sh
-remove_file ~/.claude/hooks/push-run-advisor.sh
-remove_file ~/.claude/hooks/format-check-advisor.sh
-remove_file ~/.claude/hooks/gitnexus-scope.cjs
-remove_file ~/.claude/hooks/struggle-advisor.sh
-remove_file ~/.claude/hooks/agentic-python.sh
+for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+  remove_file "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
+done
 # Saved Python path (Windows only; see hooks/agentic-python.sh).
-remove_file ~/.claude/.agentic-python
-# The skill review's personal config (~/.claude/agentic-config.json) and
-# history (~/.claude/agentic-state/) stay, so a reinstall keeps them.
-remove_file ~/.claude/skills/.agentic-framework-skills
+remove_file "$CLAUDE_DIR/.agentic-python"
+# The skill review's personal config (agentic-config.json) and history
+# (agentic-state/) stay, so a reinstall keeps them.
+remove_file "$CLAUDE_DIR/skills/.agentic-framework-skills"
 
 # ---------------------------------------------------------------------------
-# 2b. Remove framework skill dirs
-#     Derive names from repo skills/*/ when available; fall back to known two.
+# 2b. Remove framework skill dirs (names from the repo's skills/*/)
 # ---------------------------------------------------------------------------
 
 REMOVED_SKILLS=()
 
-if [ -d "$SCRIPT_DIR/skills" ]; then
-  for skill_src in "$SCRIPT_DIR/skills"/*/; do
-    [ -d "$skill_src" ] || continue
-    skill_name="$(basename "$skill_src")"
-    if [ -d ~/.claude/skills/"$skill_name" ]; then
-      rm -rf ~/.claude/skills/"$skill_name"
-      REMOVED_SKILLS+=("$skill_name")
-    fi
-  done
-else
-  # Fallback: remove the two known skill dirs
-  for skill_name in agentic-workflow personal-engineering-rules; do
-    if [ -d ~/.claude/skills/"$skill_name" ]; then
-      rm -rf ~/.claude/skills/"$skill_name"
-      REMOVED_SKILLS+=("$skill_name")
-    fi
-  done
-fi
+for skill_src in "$SCRIPT_DIR/skills"/*/; do
+  skill_name="$(basename "$skill_src")"
+  # No trailing slash: for a link install, `rm -rf` then removes the link and
+  # not the skill folder of the clone.
+  skill_dst="$CLAUDE_DIR/skills/$skill_name"
+  if [ -d "$skill_dst" ] || [ -L "$skill_dst" ]; then
+    rm -rf "$skill_dst"
+    REMOVED_SKILLS+=("$skill_name")
+  fi
+done
 
 # ---------------------------------------------------------------------------
 # 3. Strip @AGENTIC.md from CLAUDE.md
@@ -127,24 +137,26 @@ fi
 #    the pre-install snapshot instead (destroys later edits).
 # ---------------------------------------------------------------------------
 
-CLAUDE_MD=~/.claude/CLAUDE.md
+CLAUDE_MD="$CLAUDE_DIR/CLAUDE.md"
 CLAUDE_MD_NAMED_BACKUP="$CLAUDE_MD.bak.agentic-workflow-framework"
 CLAUDE_MD_ACTION=""
 
-if [ -f "$CLAUDE_MD" ]; then
-  if [ "$RESTORE_BACKUP" -eq 1 ] && [ -f "$CLAUDE_MD_NAMED_BACKUP" ]; then
-    # Restore from the original pre-installation snapshot (--restore-backup)
-    cp "$CLAUDE_MD_NAMED_BACKUP" "$CLAUDE_MD"
-    rm "$CLAUDE_MD_NAMED_BACKUP"
-    CLAUDE_MD_ACTION="restored from named backup and removed $CLAUDE_MD_NAMED_BACKUP (--restore-backup)"
-  elif grep -qF '@AGENTIC.md' "$CLAUDE_MD"; then
-    # Surgical strip -- use python3 for portability (BSD sed and GNU sed differ on in-place flags).
-    python3 - "$CLAUDE_MD" <<'PYEOF'
+if [ "$RESTORE_BACKUP" -eq 1 ] && [ -f "$CLAUDE_MD_NAMED_BACKUP" ]; then
+  # Restore from the original pre-installation snapshot (--restore-backup)
+  cp "$CLAUDE_MD_NAMED_BACKUP" "$CLAUDE_MD"
+  rm "$CLAUDE_MD_NAMED_BACKUP"
+  CLAUDE_MD_ACTION="restored from named backup and removed $CLAUDE_MD_NAMED_BACKUP (--restore-backup)"
+elif [ ! -f "$CLAUDE_MD" ]; then
+  CLAUDE_MD_ACTION="CLAUDE.md not found -- nothing to do"
+elif grep -qF '@AGENTIC.md' "$CLAUDE_MD"; then
+  # Surgical strip -- use python3 for portability (BSD sed and GNU sed differ on in-place flags).
+  python3 - "$CLAUDE_MD" <<'PYEOF'
 import sys
 path = sys.argv[1]
-with open(path) as fh:
+# newline="": keep the line endings of the file (Windows text mode changes them).
+with open(path, encoding="utf-8", newline="") as fh:
     lines = fh.readlines()
-filtered = [l for l in lines if l.rstrip('\n') != '@AGENTIC.md']
+filtered = [l for l in lines if l.rstrip('\r\n') != '@AGENTIC.md']
 # Collapse consecutive blank lines that may have been left behind
 out = []
 prev_blank = False
@@ -154,18 +166,15 @@ for l in filtered:
         continue
     out.append(l)
     prev_blank = is_blank
-with open(path, 'w') as fh:
+with open(path, 'w', encoding="utf-8", newline="") as fh:
     fh.writelines(out)
 PYEOF
-    CLAUDE_MD_ACTION="stripped @AGENTIC.md line"
-    if [ -f "$CLAUDE_MD_NAMED_BACKUP" ]; then
-      CLAUDE_MD_ACTION="$CLAUDE_MD_ACTION (backup preserved at $CLAUDE_MD_NAMED_BACKUP -- rerun with --restore-backup to revert fully)"
-    fi
-  else
-    CLAUDE_MD_ACTION="@AGENTIC.md line not found -- nothing to strip"
+  CLAUDE_MD_ACTION="stripped @AGENTIC.md line"
+  if [ -f "$CLAUDE_MD_NAMED_BACKUP" ]; then
+    CLAUDE_MD_ACTION="$CLAUDE_MD_ACTION (backup preserved at $CLAUDE_MD_NAMED_BACKUP -- rerun with --restore-backup to revert fully)"
   fi
 else
-  CLAUDE_MD_ACTION="CLAUDE.md not found -- nothing to do"
+  CLAUDE_MD_ACTION="@AGENTIC.md line not found -- nothing to strip"
 fi
 
 # ---------------------------------------------------------------------------
@@ -176,126 +185,17 @@ fi
 #    (destroys later edits).
 # ---------------------------------------------------------------------------
 
-SETTINGS_JSON=~/.claude/settings.json
-SETTINGS_NAMED_BACKUP="$SETTINGS_JSON.bak.agentic-workflow-framework"
-SETTINGS_ACTION=""
-
-if [ -f "$SETTINGS_JSON" ] && [ -s "$SETTINGS_JSON" ]; then
-  if [ "$RESTORE_BACKUP" -eq 1 ] && [ -f "$SETTINGS_NAMED_BACKUP" ]; then
-    # Restore from the original pre-installation snapshot (--restore-backup)
-    cp "$SETTINGS_NAMED_BACKUP" "$SETTINGS_JSON"
-    rm "$SETTINGS_NAMED_BACKUP"
-    SETTINGS_ACTION="restored from named backup and removed $SETTINGS_NAMED_BACKUP (--restore-backup)"
-  else
-    # Surgical strip of the hook entries and framework perms
-    python3 - "$SETTINGS_JSON" <<'PYEOF'
-import json, sys
-path = sys.argv[1]
-with open(path) as fh:
-    data = json.load(fh)
-
-hooks = data.get("hooks", {})
-
-def strip_entries(arr, marker):
-    return [e for e in arr if marker not in json.dumps(e)]
-
-changed = False
-if "SessionStart" in hooks:
-    before = len(hooks["SessionStart"])
-    hooks["SessionStart"] = strip_entries(hooks["SessionStart"], "agentic: armed")
-    hooks["SessionStart"] = strip_entries(hooks["SessionStart"], "session-scan.sh")
-    hooks["SessionStart"] = strip_entries(hooks["SessionStart"], "skill-review-nudge.sh")
-    if len(hooks["SessionStart"]) != before:
-        changed = True
-        print("REMOVED_SS")
-    else:
-        print("SS_NOT_FOUND")
-
-if "PreCompact" in hooks:
-    before = len(hooks["PreCompact"])
-    hooks["PreCompact"] = strip_entries(hooks["PreCompact"], "pre-compact.sh")
-    if len(hooks["PreCompact"]) != before:
-        changed = True
-        print("REMOVED_PC")
-    else:
-        print("PC_NOT_FOUND")
-
-if "Stop" in hooks:
-    before = len(hooks["Stop"])
-    hooks["Stop"] = strip_entries(hooks["Stop"], "stop-ledger-audit.sh")
-    if len(hooks["Stop"]) != before:
-        changed = True
-        print("REMOVED_STOP")
-    else:
-        print("STOP_NOT_FOUND")
-
-if "UserPromptSubmit" in hooks:
-    before = len(hooks["UserPromptSubmit"])
-    hooks["UserPromptSubmit"] = strip_entries(hooks["UserPromptSubmit"], "orchestrator.sh")
-    if len(hooks["UserPromptSubmit"]) != before:
-        changed = True
-        print("REMOVED_UP")
-    else:
-        print("UP_NOT_FOUND")
-
-if "PreToolUse" in hooks:
-    before = len(hooks["PreToolUse"])
-    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "test-run-advisor.sh")
-    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "push-run-advisor.sh")
-    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "format-check-advisor.sh")
-    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "gitnexus-scope.cjs")
-    hooks["PreToolUse"] = strip_entries(hooks["PreToolUse"], "harness_leaks.py")
-    if len(hooks["PreToolUse"]) != before:
-        changed = True
-        print("REMOVED_PTU")
-    else:
-        print("PTU_NOT_FOUND")
-
-if "PostToolUseFailure" in hooks:
-    before = len(hooks["PostToolUseFailure"])
-    hooks["PostToolUseFailure"] = strip_entries(hooks["PostToolUseFailure"], "struggle-advisor.sh")
-    if not hooks["PostToolUseFailure"]:
-        del hooks["PostToolUseFailure"]
-    if len(hooks.get("PostToolUseFailure", [])) != before:
-        changed = True
-        print("REMOVED_PTUF")
-    else:
-        print("PTUF_NOT_FOUND")
-
-# Strip framework permission globs (current Edit globs, the Write globs older
-# installs granted, and stale .claude/mytasks variants) from permissions.allow
-FRAMEWORK_GLOBS = {
-    "Write(.localdev/workflow/**)",
-    "Edit(.localdev/workflow/**)",
-    "Write(.localdev/workflow/handoffs/**)",
-    "Edit(.localdev/workflow/handoffs/**)",
-    "Write(docs/KNOWN_ISSUES.md)",
-    "Edit(docs/KNOWN_ISSUES.md)",
-}
-allow = data.get("permissions", {}).get("allow", [])
-before_perms = len(allow)
-allow = [g for g in allow
-         if g not in FRAMEWORK_GLOBS and '.claude/mytasks' not in g]
-perms_removed = before_perms - len(allow)
-if perms_removed > 0:
-    data.setdefault("permissions", {})["allow"] = allow
-    changed = True
-    print(f"REMOVED_PERMS:{perms_removed}")
-else:
-    print("PERMS_NOT_FOUND")
-
-if changed:
-    data["hooks"] = hooks
-    with open(path, 'w') as fh:
-        json.dump(data, fh, indent=2)
-PYEOF
-    SETTINGS_ACTION="stripped hook entries and framework permission globs"
-    if [ -f "$SETTINGS_NAMED_BACKUP" ]; then
-      SETTINGS_ACTION="$SETTINGS_ACTION (backup preserved at $SETTINGS_NAMED_BACKUP -- rerun with --restore-backup to revert fully)"
-    fi
-  fi
+if [ "$RESTORE_BACKUP" -eq 1 ] && [ -f "$SETTINGS_NAMED_BACKUP" ]; then
+  # Restore from the original pre-installation snapshot (--restore-backup)
+  cp "$SETTINGS_NAMED_BACKUP" "$SETTINGS_JSON"
+  rm "$SETTINGS_NAMED_BACKUP"
+  SETTINGS_ACTION="restored from named backup and removed $SETTINGS_NAMED_BACKUP (--restore-backup)"
 else
-  SETTINGS_ACTION="settings.json not found or empty -- nothing to do"
+  # The folder is compared with text in settings.json, so Windows needs its native form.
+  SETTINGS_ACTION=$(python3 "$SETTINGS_TOOL" uninstall "$SETTINGS_JSON" "$(agentic_native_path "$CLAUDE_DIR")")
+  if [ -f "$SETTINGS_NAMED_BACKUP" ]; then
+    SETTINGS_ACTION="$SETTINGS_ACTION (backup preserved at $SETTINGS_NAMED_BACKUP -- rerun with --restore-backup to revert fully)"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -307,7 +207,9 @@ echo "--- Summary ---"
 echo ""
 
 echo "Files removed (${#REMOVED[@]}):"
-for f in "${REMOVED[@]}"; do
+# bash 3.2 (macOS) with `set -u` fails on "${REMOVED[@]}" when the array is
+# empty, which is the case when nothing was installed.
+for f in ${REMOVED[@]+"${REMOVED[@]}"}; do
   echo "  $f"
 done
 
@@ -323,7 +225,7 @@ echo ""
 if [ "${#REMOVED_SKILLS[@]}" -gt 0 ]; then
   echo "Skills removed (${#REMOVED_SKILLS[@]}):"
   for s in "${REMOVED_SKILLS[@]}"; do
-    echo "  ~/.claude/skills/$s"
+    echo "  $CLAUDE_DIR/skills/$s"
   done
 else
   echo "Skills: none found to remove"
@@ -333,6 +235,5 @@ echo ""
 echo "CLAUDE.md: $CLAUDE_MD_ACTION"
 echo "settings.json: $SETTINGS_ACTION"
 echo ""
-echo "Uninstall complete. Directories ~/.claude/agents/, ~/.claude/commands/,"
-echo "~/.claude/hooks/, and ~/.claude/skills/ were not removed (may contain"
-echo "non-framework files)."
+echo "Uninstall complete. The agents/, commands/, hooks/ and skills/ folders in"
+echo "$CLAUDE_DIR/ were not removed (they may contain non-framework files)."

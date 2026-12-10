@@ -11,13 +11,16 @@ set -u
 
 input=$(cat)
 
-# Extract prompt field if stdin is JSON (Claude Code hook event format).
-# Fallback to raw stdin if jq is unavailable — grep over full JSON still
-# works because JSON keys do not contain work verbs in their values.
+# Extract the prompt field from the hook JSON. Without jq, a bash regex takes
+# the prompt string as JSON wrote it, with no fork. The full JSON is not a
+# safe fallback: it holds `cwd` and `transcript_path`, and a folder named
+# "build" or "port" made every prompt look like work.
+prompt_re='"prompt"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 if command -v jq >/dev/null 2>&1; then
-  prompt=$(jq -r '.prompt // ""' <<<"$input" 2>/dev/null)
-  # If jq failed or prompt is empty, fall back to raw input
-  [ -z "$prompt" ] && prompt=$input
+  prompt=$(jq -r '.prompt // ""' <<<"$input" 2>/dev/null) || prompt=$input
+elif [[ $input =~ $prompt_re ]]; then
+  # `\n` becomes a space, so a verb at the start of a line keeps its boundary.
+  prompt=${BASH_REMATCH[1]//\\n/ }
 else
   prompt=$input
 fi
@@ -32,8 +35,7 @@ for bypass in \
   "/handoff" \
   "/blocker" \
   "/known-issue" \
-  "/init-agentic" \
-  "/uninstall-agentic"; do
+  "/init-agentic"; do
   [[ "$prompt" == *"$bypass"* ]] && exit 0
 done
 
