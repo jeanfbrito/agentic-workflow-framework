@@ -7,7 +7,7 @@ Subcommands:
   nudge     SessionStart helper: start a stale measurement, point to a new report.
   reviewed  Mark the latest report as reviewed, so the nudge stops.
 
-Everything runs locally with the Python 3.9+ standard library. Session
+Everything runs locally with the Python 3.8+ standard library. Session
 transcripts never leave the machine. The report holds counts, skill names and
 short session labels, not transcript text.
 """
@@ -21,7 +21,8 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
+# `or`: an empty CLAUDE_CONFIG_DIR means "not set", as in the shell scripts.
+CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser()
 CONFIG_PATH = Path(os.environ.get("AGENTIC_CONFIG", str(CLAUDE_HOME / "agentic-config.json"))).expanduser()
 STATE_DIR = CLAUDE_HOME / "agentic-state" / "skill-review"
 FRAMEWORK_MANIFEST = CLAUDE_HOME / "skills" / ".agentic-framework-skills"
@@ -311,6 +312,8 @@ def scan_session(path, since, wiki_root, ignored_roots):
                 obj = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(obj, dict):
+                continue
             ts = parse_ts(obj.get("timestamp"))
             if ts is None or ts < since:
                 continue
@@ -481,7 +484,7 @@ def measure(cfg, days, long_days):
             "missed_count": len(missed),
         },
         "skill_edits": skill_edits,
-        "missed_skills": [label(s) | {"lookups": s["transcript_lookups"]} for s in missed_skills][:30],
+        "missed_skills": [{**label(s), "lookups": s["transcript_lookups"]} for s in missed_skills][:30],
         "missed_skill_count": len(missed_skills),
         "skills": skills_out,
         "unknown_invocations": dict(sorted(unknown.items(), key=lambda kv: -kv[1])[:20]),
@@ -697,10 +700,15 @@ def cmd_nudge(_args):
             f"`python3 {Path(__file__).resolve()} config --wiki-dir <path>`.")
 
     if measured is None or datetime.now(timezone.utc) - measured >= every:
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        log = open(STATE_DIR / "measure.log", "a", encoding="utf-8")
-        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "measure"],
-                         stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+        # One start per day: a measure that fails writes no state, and each new
+        # session started it again. Errors are in measure.log.
+        # shortcut: two sessions that start in the same instant can both start
+        # it, upgrade to a lock file if history.jsonl shows duplicate rows.
+        if once_per_day("measure"):
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            log = open(STATE_DIR / "measure.log", "a", encoding="utf-8")
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "measure"],
+                             stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
     elif not state.get("reviewed") and once_per_day("review"):
         messages.append(
             f"skill-review: the weekly skill report is ready and not reviewed: {state.get('report_md')}. "

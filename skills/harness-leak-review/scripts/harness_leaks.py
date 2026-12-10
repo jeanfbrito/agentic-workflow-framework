@@ -233,15 +233,20 @@ def scan(repo, rev=None, all_files=False):
 def added_lines(repo, staged=False, base=None):
     args = ['diff', '-U0', '--no-color', '--no-ext-diff']
     args += ['--cached'] if staged else ([base] if base else [])
-    files, path, number = {}, None, 0
+    files, path, number, left = {}, None, 0, 0
     for line in git(repo, *args).splitlines():
-        if line.startswith('+++ '):
+        if left and line.startswith('+'):
+            # `left` counts the added lines of the hunk. Without it, an added
+            # line of text that starts with '++ ' reads as a '+++ ' file header.
+            left -= 1
+            if path:
+                files.setdefault(path, []).append((number, line[1:]))
+            number += 1
+        elif line.startswith('+++ '):
             path = line[6:] if line.startswith('+++ b/') else None
         elif line.startswith('@@'):
-            number = int(re.search(r'\+(\d+)', line).group(1))
-        elif line.startswith('+') and path:
-            files.setdefault(path, []).append((number, line[1:]))
-            number += 1
+            start, count = re.search(r'\+(\d+)(?:,(\d+))?', line).groups()
+            number, left = int(start), int(count or 1)
     return files
 
 

@@ -17,19 +17,20 @@ Use it when a new model generation arrives: check which model each alias now res
 The `avgK` column is the mean prompt size per turn. Each turn reads the full context again, so a
 high avgK means long runs or a late compaction, not a model choice.
 """
-import argparse, collections, glob, json, os, time
+import argparse, collections, glob, json, os, re, time
 
 # $/MTok as of 2026-10-27 (Anthropic first-party list prices). Update when the price cards change.
 # (input, output, cache_read). Cache writes are priced at 2x input (1-hour TTL, Claude Code's default).
+# claude-fable-5-2: price card as of 2026-11-03.
 PRICES = {
-    'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0),
+    'claude-fable-5-2': (8, 40, 0.20), 'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0),
     'claude-opus-5-5': (4, 20, 0.20), 'claude-opus-5': (5, 25, 0.50), 'claude-opus-4': (5, 25, 0.50),
     'claude-sonnet-5-5': (2, 10, 0.10), 'claude-sonnet-5': (2, 10, 0.20), 'claude-sonnet-4': (3, 15, 0.30),
     'claude-haiku-4-5': (1, 5, 0.10),
 }
 HAIKU_55 = ((0.10, 0.50, 0.01), (0.50, 2.50, 0.05))  # prompt <= 100K tokens, prompt > 100K tokens
 FAMILIES = {'haiku': 'claude-haiku-5-5', 'sonnet': 'claude-sonnet-5-5', 'opus': 'claude-opus-5-5',
-            'fable': 'claude-fable-5-1'}
+            'fable': 'claude-fable-5-2'}
 MAIN = '(main session)'
 
 
@@ -40,6 +41,14 @@ def card(model, prompt_tokens):
         if model.startswith(prefix):
             return p
     return None
+
+
+def family_row(model):
+    """The price row of the model family, when a model with a newer minor version has no row
+    of its own (claude-fable-5-3 -> claude-fable-5). None when the row is exact, or for a
+    date suffix."""
+    prefix = next((p for p in sorted(PRICES, key=len, reverse=True) if model.startswith(p)), None)
+    return prefix if prefix and re.match(r'-\d{1,2}(\D|$)', model[len(prefix):]) else None
 
 
 def cost(turns, model=None):
@@ -126,6 +135,10 @@ def main():
         print(f'{name[:24]:24}{v["runs"]:>5}{len(t):>7}{(100 * big / len(t) if t else 0):>6.0f}%'
               f'{avg_prompt_k(t):>6.0f}{c:>9.2f}{100 * c / total:>6.1f}  {dict(models)}'
               f'{f"  ({unpriced} turns unpriced)" if unpriced else ""}')
+    approx = sorted(f'{m} -> {family_row(m)}' for m in {m for _, v, _ in rows for m, *_ in v['turns']} if family_row(m))
+    if approx:
+        print('note: these models have no price row, so the row of their family is used. '
+              'Check PRICES when the number is important: ' + ', '.join(approx))
     if a.top:
         print(f'\nmost expensive runs:\n{"est $":>9}  {"role":24}{"turns":>6}{"avgK":>6}  description or project')
         for c, role, label, t in sorted(((cost(t)[0], r, l, t) for r, l, t in runs), key=lambda x: -x[0])[:a.top]:

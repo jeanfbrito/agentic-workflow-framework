@@ -111,6 +111,13 @@ class HarnessLeakTests(unittest.TestCase):
         self.assertEqual(self.tokens(findings), ['watcher'])
         self.assertEqual(findings[0]['line'], 2)
 
+    def test_diff_keeps_the_file_when_an_added_line_looks_like_a_header(self):
+        self.write_commit('AGENTS.md', 'Clean.\n')
+        (self.repo / 'AGENTS.md').write_text('Clean.\n++ b/notes.md\nDispatch `watcher`.\n')
+        git(self.repo, 'add', 'AGENTS.md')
+        findings = hl.diff(self.repo, staged=True)
+        self.assertEqual([(f['path'], f['line']) for f in findings], [('AGENTS.md', 3)])
+
     def hook(self, tool, tool_input, **extra):
         return hl.hook({'tool_name': tool, 'tool_input': tool_input, **extra})
 

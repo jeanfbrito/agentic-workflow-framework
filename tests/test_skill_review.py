@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/skill-review/scripts/skill_review.py"
@@ -33,6 +34,18 @@ def write_transcript(path, filler_ts, tail):
         fh.writelines(tail)
 
 
+class NudgeTest(unittest.TestCase):
+    def test_a_stale_report_starts_one_measure_per_day(self):
+        # A measure that failed wrote no state, so each new session started it again.
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(skill_review, "STATE_DIR", Path(tmp)), \
+                mock.patch.object(skill_review, "load_config", return_value={"wiki_dir": tmp}), \
+                mock.patch.object(skill_review.subprocess, "Popen") as popen:
+            skill_review.cmd_nudge(None)
+            skill_review.cmd_nudge(None)
+        self.assertEqual(popen.call_count, 1)
+
+
 class ScanSessionTailTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -45,6 +58,11 @@ class ScanSessionTailTest(unittest.TestCase):
 
     def scan(self, path):
         return skill_review.scan_session(path, self.since, None, [])
+
+    def test_skips_a_line_that_is_json_but_not_an_object(self):
+        path = self.dir / "odd.jsonl"
+        path.write_text('[]\n"text"\n' + skill_call(self.now, "jira"))
+        self.assertEqual([name for name, _ in self.scan(path)["invocations"]], ["jira"])
 
     def test_counts_skill_use_after_old_cap(self):
         path = self.dir / "long.jsonl"

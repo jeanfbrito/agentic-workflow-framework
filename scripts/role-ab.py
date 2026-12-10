@@ -231,10 +231,9 @@ def cmd_check(spec, args):
 def cmd_clean(spec, args):
     for task in spec['tasks']:
         for arm in spec['arms']:
-            wt, armdir = paths(spec, task, arm)
-            for w in (wt, os.path.join(armdir, 'legal')):
-                if os.path.exists(w):
-                    sp.run(['git', '-C', ev(task['repo']), 'worktree', 'remove', '--force', w])
+            wt, _ = paths(spec, task, arm)
+            if os.path.exists(wt):
+                sp.run(['git', '-C', ev(task['repo']), 'worktree', 'remove', '--force', wt])
         sp.run(['git', '-C', ev(task['repo']), 'worktree', 'prune'])
     print('clean: done')
 
