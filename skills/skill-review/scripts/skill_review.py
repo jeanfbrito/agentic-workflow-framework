@@ -706,9 +706,11 @@ def cmd_nudge(_args):
         # it, upgrade to a lock file if history.jsonl shows duplicate rows.
         if once_per_day("measure"):
             STATE_DIR.mkdir(parents=True, exist_ok=True)
-            log = open(STATE_DIR / "measure.log", "a", encoding="utf-8")
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "measure"],
-                             stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+            # The child gets its own handle. Close ours: on Windows an open
+            # handle prevents the removal of the file.
+            with open(STATE_DIR / "measure.log", "a", encoding="utf-8") as log:
+                subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "measure"],
+                                 stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
     elif not state.get("reviewed") and once_per_day("review"):
         messages.append(
             f"skill-review: the weekly skill report is ready and not reviewed: {state.get('report_md')}. "
