@@ -639,10 +639,10 @@ else
   check "ledger-append.sh concurrency: 20 parallel appends, all intact and un-interleaved" "$FAIL"
 fi
 
-if [ -d "$TMPDIR_LA/.localdev/workflow/.done.md.lock" ]; then
-  check "ledger-append.sh concurrency: lock dir removed after run" "$FAIL"
+if [ -e "$TMPDIR_LA/.localdev/workflow/.done.md.lock" ]; then
+  check "ledger-append.sh concurrency: lock removed after run" "$FAIL"
 else
-  check "ledger-append.sh concurrency: lock dir removed after run" "$PASS"
+  check "ledger-append.sh concurrency: lock removed after run" "$PASS"
 fi
 
 # A lock dir left by a crashed writer (2020 mtime) must be swept at once on
@@ -654,7 +654,7 @@ touch -t 202001010000 "$TMPDIR_STALE/.localdev/workflow/.done.md.lock"
 (cd "$TMPDIR_STALE" && printf '## stale-entry\n' | bash "$SCRIPT_DIR/scripts/ledger-append.sh" "done" 2>/dev/null)
 if grep -q '^## stale-entry$' "$TMPDIR_STALE/.localdev/workflow/done.md" 2>/dev/null \
    && ! grep -q 'lock-timeout' "$TMPDIR_STALE/.localdev/workflow/done.md" \
-   && [ ! -d "$TMPDIR_STALE/.localdev/workflow/.done.md.lock" ]; then
+   && [ ! -e "$TMPDIR_STALE/.localdev/workflow/.done.md.lock" ]; then
   check "ledger-append.sh: stale lock swept at once, entry appended without timeout" "$PASS"
 else
   check "ledger-append.sh: stale lock swept at once, entry appended without timeout" "$FAIL"
