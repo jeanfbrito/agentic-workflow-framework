@@ -34,3 +34,16 @@
 **Insight**: `stop-ledger-audit.sh` audits the ledger under the CWD, so a session working in a worktree got "N files changed but done.md has no new entry" on every turn, however correct its handoff was. A `done.md` history search run from the worktree finds nothing, because the history lives in the other directory. The same trap applies to `findings.md`, `blockers.md`, and any state kept under a gitignored path.
 **Implication**: in a worktree, write the card and handoff locally but append the completion entry to the main checkout's `done.md`, so history stays in one file. When the Stop warning repeats on a ledger that looks right, compare `pwd` with where `done.md` lives before assuming a missed write. Open decision: resolve the ledger through `git rev-parse --git-common-dir` (the main checkout) in the hooks.
 **Update (2026-12-10)**: the ledger hooks look for `.localdev/workflow/` in the current folder, then in each parent up to the repository root. If none has it, they use the folder where the session started (`CLAUDE_PROJECT_DIR`). A session that started in the main checkout and works in a worktree with no ledger thus audits the main checkout's ledger. The Stop audit gives each warning one time per session. The `--git-common-dir` decision stays open for a session that starts inside the worktree.
+
+## Windows-only failure found on a branch, not on main (Cost: 1 failed CI run on the branch, 0 on main)
+**What happened**: The audit-fix arc passed each local check: 73 unit tests, the install matrix, and the CI steps in an Ubuntu container. The `windows-smoke` job then failed on a new nudge test.
+**Root cause**: `cmd_nudge` kept its handle of `measure.log` open, and Windows does not delete an open file. No local check runs on Windows.
+**What solved it**: The arc went to a branch first. CI runs on each branch push, so the fault showed before `main` changed. The nudge now closes its handle.
+**Rule**: Push an arc that touches hooks, the install scripts or tests to a branch first. Move `main` after the two CI jobs pass. On 2026-11-27, five runs failed on `main` because the fixes went there one at a time.
+
+## Discovery: a `mkdir` lock does not exclude on Ubuntu 26.04 (Cost: 3 wrong theories)
+**Context**: The check "ledger-append.sh concurrency" failed on the Linux CI job five times, two of them on `main` on 2026-11-27. It printed no reason, and it passed 310 local runs in an `ubuntu:24.04` container. The first guess was a timing fault in the test.
+**Insight**: `ubuntu-latest` is Ubuntu 26.04, and its `mkdir` is from uutils coreutils 0.10. When two processes race on one path, the two of them get exit 0. This occurred in 62 of 300 rounds, and in 0 of 300 with GNU `mkdir`. bash noclobber opens the file with `O_EXCL` and does not use coreutils.
+**Implication**: Do not use `mkdir` as a lock. `scripts/ledger-append.sh` creates its lock file with `(set -o noclobber; echo "$$" > "$LOCK_PATH")`. When a check fails only on CI, read the image name in the job log and reproduce on that image before you examine timing. The check now prints its reason.
+
+- **Skill candidate: pre-push check.** Build the pull result in a scratch clone. Run the CI job steps in a container of the same image as the runner, and run the install matrix. Push a branch, wait for CI, then move `main`. Done one time by hand on 2026-12-10.
