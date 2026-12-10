@@ -634,6 +634,8 @@ PYEOF
 if echo "$LA_CHECK" | grep -q '^PASS'; then
   check "ledger-append.sh concurrency: 20 parallel appends, all intact and un-interleaved" "$PASS"
 else
+  # Print the reason: this check failed on CI with no message to read.
+  printf '    %s\n' "$LA_CHECK" "    timed-out writers: $(grep -c 'lock-timeout' "$TMPDIR_LA/.localdev/workflow/done.md" 2>/dev/null)" >&2
   check "ledger-append.sh concurrency: 20 parallel appends, all intact and un-interleaved" "$FAIL"
 fi
 
