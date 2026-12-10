@@ -303,14 +303,6 @@ if [ -f "$SETTINGS_BACKUP" ]; then
   echo "  Backup: $SETTINGS_BACKUP (one-shot, preserved across reinstalls)"
 fi
 
-# The plugin runs the same hooks from its own folder. With both installs, each
-# hook runs two times.
-if grep -q '"agentic-workflow-framework@' "$CLAUDE_DIR/plugins/installed_plugins.json" 2>/dev/null; then
-  echo ""
-  echo "WARNING: the agentic-workflow-framework plugin is installed too, so each hook runs two times."
-  echo "  Keep one install path: remove the plugin with /plugin, or run ./uninstall.sh."
-fi
-
 echo ""
 echo "Wiki folder: $WIKI_ACTION"
 python3 "$SKILL_REVIEW" config | grep '"wiki_dir"' | sed 's/^/ /'

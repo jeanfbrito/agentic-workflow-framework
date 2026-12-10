@@ -112,7 +112,9 @@ The plugin sandbox cannot edit `~/.claude/CLAUDE.md` or `settings.json`, so the 
 
 Both paths land on the same conventions but wire them up differently: the plugin path relies on its own hooks (context injection, orchestrator reinforcement, permission auto-allow) since it cannot touch `~/.claude/CLAUDE.md` or `settings.json`; the shell path instead writes the `@AGENTIC.md` import into `CLAUDE.md` and the permission globs directly into `settings.json`. Same end behavior via different mechanisms.
 
-Use one install path, not both. The plugin runs its hooks from its own folder, so with both installs each hook runs two times. The shell installer prints a warning when it finds the plugin.
+Use one install path, not both. The plugin runs its hooks from its own folder, so with both installs each hook runs two times. The shell installer prints a warning when the plugin is installed and enabled.
+
+To work on the framework, use the shell installer: the installed files are links into your clone, so an edit is live at once. A plugin install is a fixed copy of one version. To try the plugin path with your current code, start one session with `claude --plugin-dir <path to your clone>`. If the plugin is also installed, keep it disabled.
 
 **Option 1: clone and run**
 

@@ -107,6 +107,24 @@ class SettingsTest(unittest.TestCase):
         self.assertTrue(os.path.islink(self.path))
         self.assertIn('"note": "é"', Path(real).read_text(encoding="utf-8"))
 
+    def test_install_warns_only_when_the_plugin_is_installed_and_enabled(self):
+        key = "agentic-workflow-framework@agentic-workflow-framework"
+        registry = Path(self.tmp.name) / "plugins" / "installed_plugins.json"
+
+        def warned(enabled_plugins):
+            self.write({"enabledPlugins": enabled_plugins} if enabled_plugins is not None else {})
+            return "WARNING" in settings.install(self.path, CLAUDE_DIR)
+
+        self.assertFalse(warned(None), "no plugin registry")
+        registry.parent.mkdir()
+        registry.write_text(json.dumps({"version": 2, "plugins": {"other@market": []}}), encoding="utf-8")
+        self.assertFalse(warned({key: True}), "the plugin is not in the registry")
+        registry.write_text(json.dumps({"version": 2, "plugins": {key: [{"scope": "user"}]}}), encoding="utf-8")
+        self.assertTrue(warned({key: True}))
+        self.assertTrue(warned(None), "installed with no setting counts as enabled")
+        self.assertFalse(warned({key: False}), "installed and disabled runs no hook")
+        self.assertEqual(json.loads(Path(self.path).read_text(encoding="utf-8"))["enabledPlugins"], {key: False})
+
     def test_plugin_manifest_runs_every_hook(self):
         self.assertEqual(settings.plugin(str(ROOT)), [])
 

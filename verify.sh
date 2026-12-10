@@ -922,6 +922,44 @@ done
 cmp -s "$VERIFY_TMP/agentic-parts" "$SCRIPT_DIR/AGENTIC.md" || INJECT_OK=1
 check "plugin: the $INJECT_N AGENTIC.md parts join to the full file, each under 10,000 characters" "$INJECT_OK"
 
+# 7g2 -- plugin install alone: each command in plugin.json runs as written,
+#        with CLAUDE_PLUGIN_ROOT, in a config folder that has no shell install.
+#        The checks above call the hook files directly. A wrong path or a
+#        wrong argument in plugin.json shows only when the command itself runs.
+PL_HOME=$(agentic_native_path "$(cd "$(mktemp -d)" && pwd -P)")
+mkdir -p "$PL_HOME/proj" "$PL_HOME/.claude" "$PL_HOME/state"
+PL_OK=0
+PL_N=0
+: > "$VERIFY_TMP/plugin-start"
+while IFS="$(printf '\t')" read -r PL_EVENT PL_CMD; do
+  PL_N=$((PL_N + 1))
+  PL_OUT="$VERIFY_TMP/plugin-out"
+  [ "$PL_EVENT" = "SessionStart" ] && PL_OUT="$VERIFY_TMP/plugin-start-one"
+  if printf '{"session_id":"verify-plugin","hook_event_name":"%s","source":"startup","cwd":"%s","prompt":"hello","tool_name":"Bash","tool_input":{"command":"ls"}}' \
+       "$PL_EVENT" "$PL_HOME/proj" \
+     | (cd "$PL_HOME/proj" && HOME="$PL_HOME" CLAUDE_CONFIG_DIR="$PL_HOME/.claude" CLAUDE_PROJECT_DIR="$PL_HOME/proj" \
+          AGENTIC_STATE_DIR="$PL_HOME/state" CLAUDE_PLUGIN_ROOT="$(agentic_native_path "$SCRIPT_DIR")" \
+          bash -c "$PL_CMD" > "$PL_OUT" 2> "$VERIFY_TMP/plugin-err"); then
+    [ "$PL_EVENT" = "SessionStart" ] && cat "$PL_OUT" >> "$VERIFY_TMP/plugin-start"
+  else
+    PL_OK=1
+    printf '    plugin command failed (%s): %s\n' "$PL_EVENT" "$PL_CMD" >&2
+    head -3 "$VERIFY_TMP/plugin-err" >&2
+  fi
+done <<PLEOF
+$(python3 -c '
+import json, sys
+for event, entries in json.load(open(sys.argv[1], encoding="utf-8")).get("hooks", {}).items():
+    for item in entries:
+        for hook in item.get("hooks", []):
+            print(event + "\t" + hook["command"])
+' "$SCRIPT_DIR/.claude-plugin/plugin.json")
+PLEOF
+grep -q '^# Agentic Workflow Framework' "$VERIFY_TMP/plugin-start" || PL_OK=1
+[ "$PL_N" -gt 0 ] || PL_OK=1
+check "plugin alone: the $PL_N commands of plugin.json run with no shell install, and AGENTIC.md reaches the session" "$PL_OK"
+rm -rf "$PL_HOME" 2>/dev/null
+
 # 7h -- plugin install: the allow hook approves a write only on the working
 #       paths of the project. A link out of the ledger folder and the ledger
 #       of another project get no decision, so the permission prompt shows.
@@ -1357,6 +1395,37 @@ else
   echo "[-] pre-commit hook: shellcheck check skipped, shellcheck is not installed"
 fi
 rm -rf "$PC_DIR"
+
+# ---------------------------------------------------------------------------
+# pre-push hook: a note when plugin files changed after the version was set
+#   The hook says nothing directly after a version change, gives a note when
+#   a plugin file changed after it, and always lets the push continue.
+# ---------------------------------------------------------------------------
+
+PP_HOOK="$SCRIPT_DIR/.githooks/pre-push"
+PP_DIR=$(mktemp -d)
+pp_commit() { git -C "$PP_DIR" add -A && git -C "$PP_DIR" -c user.name=verify -c user.email=verify@localhost commit -q -m "$1"; }
+mkdir -p "$PP_DIR/.claude-plugin" "$PP_DIR/hooks/tests"
+git -C "$PP_DIR" init -q 2>/dev/null
+printf '{\n  "version": "1.0.0"\n}\n' > "$PP_DIR/.claude-plugin/plugin.json"
+pp_commit "version 1.0.0"
+echo "test" > "$PP_DIR/hooks/tests/test_x.py"; echo "doc" > "$PP_DIR/README.md"
+pp_commit "a test and a doc"
+PP_QUIET=$(cd "$PP_DIR" && bash "$PP_HOOK" 2>&1); PP_RC1=$?
+echo "echo hi" > "$PP_DIR/hooks/x.sh"
+pp_commit "a hook"
+PP_NOTE=$(cd "$PP_DIR" && bash "$PP_HOOK" 2>&1); PP_RC2=$?
+printf '{\n  "version": "1.1.0"\n}\n' > "$PP_DIR/.claude-plugin/plugin.json"
+pp_commit "version 1.1.0"
+PP_AFTER=$(cd "$PP_DIR" && bash "$PP_HOOK" 2>&1)
+if [ -z "$PP_QUIET" ] && [ -z "$PP_AFTER" ] && [ "$PP_RC1" -eq 0 ] && [ "$PP_RC2" -eq 0 ] \
+   && echo "$PP_NOTE" | grep -q '1 plugin file(s) changed after the version was set to 1.0.0'; then
+  check "pre-push hook: a note when a plugin file changed after the version, and the push continues" "$PASS"
+else
+  printf '    quiet=[%s] note=[%s] after=[%s] rc=%s,%s\n' "$PP_QUIET" "$PP_NOTE" "$PP_AFTER" "$PP_RC1" "$PP_RC2" >&2
+  check "pre-push hook: a note when a plugin file changed after the version, and the push continues" "$FAIL"
+fi
+rm -rf "$PP_DIR"
 
 # ---------------------------------------------------------------------------
 # Result

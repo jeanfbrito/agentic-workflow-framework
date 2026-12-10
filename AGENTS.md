@@ -77,3 +77,8 @@ staged, it runs shellcheck on every tracked script with the flags of the CI
 job. A finding stops the commit. The CI job runs
 `bash .githooks/pre-commit --all`, so the file list and the flags are in that
 one file.
+
+`.githooks/pre-push` gives a note when plugin files changed after the version
+in `.claude-plugin/plugin.json` was set. Claude Code installs a new plugin
+version only when that version changes. The note is advice, and the push
+continues. Set a new version when the changes must reach plugin users.

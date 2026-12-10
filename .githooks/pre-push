@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# pre-push -- say when plugin files changed after the version in plugin.json
+# was set. Claude Code installs a new plugin version only when that version
+# changes. The version stayed at 0.4.0 for 17 commits, and plugin users did
+# not get them. This is advice: the push continues.
+#
+# Turn it on once per clone:   git config core.hooksPath .githooks
+# shortcut: compares with HEAD, not with the commit that the push sends.
+# Upgrade when a push of a different branch gives a wrong note.
+
+set -u
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+manifest=.claude-plugin/plugin.json
+[ -f "$manifest" ] || exit 0
+
+# The last commit that changed the version line.
+last=$(git log -1 --format=%H -G'"version"' -- "$manifest" 2>/dev/null)
+[ -n "$last" ] || exit 0
+
+# The files that a plugin install runs or loads. Tests are not in that set,
+# and agentic-settings.py is a tool of the shell installer only.
+n=$(git diff --name-only "$last" HEAD -- .claude-plugin AGENTIC.md agents commands hooks skills scripts \
+      ':!hooks/tests' ':!skills/*/tests' ':!scripts/agentic-settings.py' 2>/dev/null | wc -l | tr -d ' ')
+[ "$n" -gt 0 ] || exit 0
+
+version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)
+echo "pre-push: $n plugin file(s) changed after the version was set to $version. Plugin users get them only after a new version in $manifest." >&2
+exit 0

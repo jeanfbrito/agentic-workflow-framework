@@ -36,6 +36,7 @@ HOOKS = [
     ("PostToolUseFailure", "Bash", "struggle-advisor.sh", 5),
 ]
 # Commands that older installs registered. They are removed, never added.
+PLUGIN = "agentic-workflow-framework"
 LEGACY_PATHS = ["skills/harness-leak-review/scripts/harness_leaks.py"]
 LEGACY_TEXT = ["agentic: armed"]  # the inline SessionStart digest from before session-scan.sh
 
@@ -164,6 +165,23 @@ def missing(data, claude_dir):
     return out + [g for g in GLOBS if g not in allow]
 
 
+def plugin_warning(path, data):
+    """The plugin runs the same hooks from its own folder, so with the two
+    installs each hook runs two times. A plugin that is installed and disabled
+    runs no hook: that is the setup to test the plugin from a clone."""
+    try:
+        with open(os.path.join(os.path.dirname(path), "plugins", "installed_plugins.json"), encoding="utf-8") as fh:
+            registry = json.load(fh)
+        keys = [k for k in registry.get("plugins", registry) if k.startswith(PLUGIN + "@")]
+    except (OSError, ValueError, AttributeError):
+        return []
+    enabled = data.get("enabledPlugins")
+    if not keys or all(isinstance(enabled, dict) and enabled.get(k) is False for k in keys):
+        return []
+    return ["", f"WARNING: the {PLUGIN} plugin is installed too, so each hook runs two times.",
+            "  Keep one install path: disable or remove the plugin with /plugin, or run ./uninstall.sh."]
+
+
 def install(path, claude_dir):
     data = load(path)
     hooks = data.setdefault("hooks", {})
@@ -181,7 +199,7 @@ def install(path, claude_dir):
     lines = ["settings.json hook entries:"]
     lines += [f"  hooks.{event:<19} {name}" for event, _, name, _ in HOOKS]
     lines += ["", "settings.json permissions.allow:"] + [f"  {g}" for g in GLOBS]
-    return "\n".join(lines)
+    return "\n".join(lines + plugin_warning(path, data))
 
 
 def uninstall(path, claude_dir):
