@@ -17,7 +17,7 @@ case "${BASH_SOURCE[0]}" in */* | *\\*) _agentic_lib="${BASH_SOURCE[0]%[/\\]*}/a
 #   1. >=3 non-ledger files written this session AND done.md is stale
 #      (older than the session's first transcript timestamp, or absent)
 #   2. todo.md has an open [doing] card AND todo.md itself was never
-#      written/edited this session
+#      written/edited this session AND the session wrote at least one file
 #   3. blockers.md has entries with no matching [blocked] card in todo.md,
 #      or vice versa
 #   4. an open card's `- Verified: <kind> @ <sha>` names a sha that is not
@@ -194,6 +194,7 @@ def main():
             ))
 
     # Check 2 -- [doing] card(s) left open, todo.md never touched this session.
+    # A session that wrote no files did no card work, so it gets no nag.
     todo_path = os.path.join(WORKFLOW_DIR, "todo.md")
     doing_titles = []
     if os.path.isfile(todo_path):
@@ -205,7 +206,7 @@ def main():
                         doing_titles.append(m.group(1).strip())
         except Exception:
             doing_titles = []
-    if doing_titles and not todo_written:
+    if doing_titles and written_files and not todo_written:
         candidates.append((
             "doing|" + "|".join(doing_titles),
             "card(s) left [doing]: " + ", ".join(doing_titles)

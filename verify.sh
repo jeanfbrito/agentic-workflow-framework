@@ -537,6 +537,21 @@ else
   check "stop-ledger-audit.sh: each warning one time per session, and the ledger is found from a subfolder" "$FAIL"
 fi
 
+# A read-only session (no file written) gets no [doing] warning.
+TMPDIR_RO=$(mktemp -d)
+mkdir -p "$TMPDIR_RO/.localdev/workflow"
+printf '# Todo\n\n## [doing] Some active card\n' > "$TMPDIR_RO/.localdev/workflow/todo.md"
+RO_TRANSCRIPT="$TMPDIR_RO/transcript-ro.jsonl"
+echo '{"type":"user","timestamp":"2026-08-09T03:00:00.000Z","message":{"role":"user","content":"read only"}}' > "$RO_TRANSCRIPT"
+RO_JSON=$(python3 -c "import json,sys; print(json.dumps({'session_id': 'ro', 'transcript_path': sys.argv[1]}))" "$RO_TRANSCRIPT")
+RO_OUT=$(cd "$TMPDIR_RO" && echo "$RO_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+if echo "$RO_OUT" | grep -q 'left \[doing\]'; then
+  check "stop-ledger-audit.sh: a session that wrote no files gets no [doing] warning" "$FAIL"
+else
+  check "stop-ledger-audit.sh: a session that wrote no files gets no [doing] warning" "$PASS"
+fi
+rm -rf "$TMPDIR_RO"
+
 # Negative fixture: fresh done.md, no [doing] cards, consistent (empty) blockers.
 # The audit file of the positive fixture is still there: the session that wrote
 # it must remove it, or the next session gets warnings that are fixed.
