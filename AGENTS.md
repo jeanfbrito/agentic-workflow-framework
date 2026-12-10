@@ -71,3 +71,9 @@ Without the linter, the hook warns and allows the commit. If a finding must
 stay, such as verbatim product text, commit with `--no-verify` and say in the
 body why it stays. `verify.sh` proves the hook rejects the message that
 shipped with hard findings in `05137ae`.
+
+The same setting turns on `.githooks/pre-commit`. When a shell script is
+staged, it runs shellcheck on every tracked script with the flags of the CI
+job. A finding stops the commit. The CI job runs
+`bash .githooks/pre-commit --all`, so the file list and the flags are in that
+one file.

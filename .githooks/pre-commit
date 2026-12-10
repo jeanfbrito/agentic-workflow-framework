@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# pre-commit -- when a shell script is staged, run shellcheck on every tracked
+# script, with the flags of the CI job. On 2026-11-27 the CI job failed three
+# times on findings that this check shows before the commit.
+#
+# Turn it on once per clone:   git config core.hooksPath .githooks
+# Program: $SHELLCHECK, default `shellcheck`. Not installed: warn, allow.
+# `pre-commit --all` does not look at the staged files, and it fails when the
+# program is not installed. The CI job runs that form, so the file list and
+# the flags are in this file only.
+# A finding that must stay: add a `# shellcheck disable=SCnnnn` line with the
+# reason above the code.
+
+set -u
+
+all=0
+[ "${1:-}" = "--all" ] && all=1
+sc="${SHELLCHECK:-shellcheck}"
+
+if ! command -v "$sc" >/dev/null 2>&1; then
+  if [ "$all" -eq 1 ]; then
+    echo "pre-commit: shellcheck not found ($sc)." >&2
+    exit 1
+  fi
+  echo "pre-commit: shellcheck not found ($sc); staged scripts not checked." >&2
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if [ "$all" -eq 0 ]; then
+  git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.sh$|^\.githooks/' || exit 0
+fi
+
+# All tracked scripts in one run, as on CI. A script that is checked alone gets
+# a false SC1091 finding for each file that it sources.
+# shortcut: checks the files in the work tree, not the staged content. A file
+# that is staged in part can pass here and fail on CI. Upgrade when that occurs.
+files=()
+while IFS= read -r f; do
+  case "$f" in
+    *.sh | .githooks/*) [ -f "$f" ] && files+=("$f") ;;
+  esac
+done <<EOL
+$(git ls-files)
+EOL
+
+[ "${#files[@]}" -eq 0 ] && exit 0
+
+# SC2088 (tilde in quotes not expanded) is accepted: the install and uninstall
+# scripts print literal paths such as "~/.claude/..." on purpose.
+if "$sc" -e SC2088 "${files[@]}"; then
+  exit 0
+fi
+
+{
+  echo "pre-commit: shellcheck has findings. Fix them and commit again."
+  echo "If a finding must stay, add a '# shellcheck disable=SCnnnn' line with the reason."
+} >&2
+exit 1

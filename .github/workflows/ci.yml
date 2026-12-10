@@ -12,14 +12,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Shellcheck
-        # SC2088 (tilde in quotes not expanded) is accepted throughout the
-        # install/uninstall scripts -- they intentionally document literal
-        # paths like "~/.claude/..." in echo strings.
-        run: shellcheck -e SC2088 install.sh verify.sh uninstall.sh hooks/*.sh scripts/*.sh .githooks/commit-msg
+        # The pre-commit hook holds the file list and the flags, so a commit
+        # and this job run the same check.
+        run: bash .githooks/pre-commit --all
 
       - name: Bash syntax check
         run: |
-          for f in install.sh verify.sh uninstall.sh hooks/*.sh scripts/*.sh .githooks/commit-msg; do
+          for f in install.sh verify.sh uninstall.sh hooks/*.sh scripts/*.sh .githooks/*; do
             bash -n "$f"
           done
 
@@ -132,3 +131,41 @@ jobs:
           bash install.sh --yes --copy
           [ ! -L "$HOME/.claude/AGENTIC.md" ] || { echo "--copy made a link" >&2; exit 1; }
           bash uninstall.sh --yes
+
+  # macOS: /bin/bash is bash 3.2, which has faults that bash 5 does not have.
+  # One of them: an empty array is an unbound variable with `set -u`. That
+  # fault stopped uninstall.sh when nothing was installed, and no job saw it.
+  macos-bash32:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Put /bin first on PATH
+        run: echo "/bin" >> "$GITHUB_PATH"
+
+      - name: bash on PATH is 3.2
+        run: |
+          v=$(bash -c 'echo "$BASH_VERSION"')
+          echo "bash $v"
+          case "$v" in 3.2.*) ;; *) echo "this job must run bash 3.2" >&2; exit 1 ;; esac
+
+      - name: Set temp HOME for install/uninstall smoke tests
+        run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+
+      - name: Uninstall with nothing installed
+        run: bash uninstall.sh --yes
+
+      - name: Install smoke test (default, links)
+        run: |
+          bash install.sh --yes
+          [ -L "$HOME/.claude/AGENTIC.md" ] || { echo "default install made no link" >&2; exit 1; }
+
+      - name: Verify smoke test
+        run: bash verify.sh
+
+      - name: Uninstall two times
+        run: |
+          bash uninstall.sh --yes
+          bash uninstall.sh --yes
+          test -f AGENTIC.md
