@@ -77,6 +77,12 @@ agents. Exclude that folder from a check that runs in the main checkout, for
 example `npx vitest run --exclude '.claude/**'`. The lasting fix is an exclude
 in the project's own test and lint configuration.
 
+Agent worktree isolation can fail. On Windows, a repo with deep paths stops with "Filename too long", and a large
+Git LFS repo copies gigabytes for each worktree. Then use the project's own worktree script, if it has one (for
+example a script that makes a short-path worktree with LFS pointers only). Give the agent that path in its brief.
+If the project has no script, make the worktree by hand with `GIT_LFS_SKIP_SMUDGE=1 git worktree add <short path>`.
+Copy the untracked files that the tests need (local machine settings) into the new worktree.
+
 ## Dispatch and Continuation
 
 Dispatch independent subagent work at the same time by default. The user does
