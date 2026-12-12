@@ -16,7 +16,7 @@ set -u
 input=$(cat)
 command -v jq >/dev/null 2>&1 || exit 0
 
-ms=$(jq -r 'if .agent_id or .tool_input.run_in_background then 0 else (.duration_ms // 0 | floor) end' <<<"$input" 2>/dev/null)
+ms=$(jq -r 'if .agent_id or .tool_input.run_in_background then 0 else (.duration_ms // 0 | floor) end' <<<"$input" 2>/dev/null | tr -d '\r')
 [ "${ms:-0}" -ge 60000 ] 2>/dev/null || exit 0
 
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input" 2>/dev/null)
@@ -33,7 +33,7 @@ if [ -f "$stamp" ]; then
 fi
 echo "$now" >"$stamp"
 
-event=$(jq -r '.hook_event_name // "PostToolUse"' <<<"$input" 2>/dev/null)
+event=$(jq -r '.hook_event_name // "PostToolUse"' <<<"$input" 2>/dev/null | tr -d '\r')
 msg="test-run: this test or type-check run took $((ms / 1000)) s in the foreground. Start the next run of this command with run_in_background and continue other work, or run only the specs of the changed files. A PASS on the same commit with the same command is still valid. See AGENTIC.md § Completion and evidence."
 jq -n --arg m "$msg" --arg e "$event" '{hookSpecificOutput: {hookEventName: $e, additionalContext: $m}}'
 exit 0

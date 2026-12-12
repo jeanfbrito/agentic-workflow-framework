@@ -266,10 +266,11 @@ if python3 -m unittest discover -s "$SCRIPT_DIR/skills/harness-leak-review/tests
 else
   check "harness-leak scanner: unit tests pass" "$FAIL"
 fi
-if python3 -m unittest discover -s "$SCRIPT_DIR/hooks/tests" >/dev/null 2>&1; then
-  check "gitnexus-scope hook: unit tests pass" "$PASS"
+if HOOK_TESTS=$(python3 -m unittest discover -s "$SCRIPT_DIR/hooks/tests" 2>&1); then
+  check "hooks: unit tests pass" "$PASS"
 else
-  check "gitnexus-scope hook: unit tests pass" "$FAIL"
+  check "hooks: unit tests pass" "$FAIL"
+  printf '%s\n' "$HOOK_TESTS" | tail -60 # the reason, for a CI log
 fi
 # A shared repository (it has a remote) and an edit that names a personal agent.
 HL_DIR=$(agentic_native_path "$(cd "$(mktemp -d)" && pwd -P)")

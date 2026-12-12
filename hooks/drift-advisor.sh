@@ -24,12 +24,12 @@ command -v jq >/dev/null 2>&1 || exit 0
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input" 2>/dev/null)
 grep -Eq '(^|[;&|(]|[[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$)' <<<"$cmd" || exit 0
 
-cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)
+cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null | tr -d '\r') # jq on Windows can end a line with CR LF
 cwd="${cwd:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 dir=$cwd
 # A relative `cd` is ignored: the payload folder is read after the command, so it already has that move.
 for at in \
-  "$(sed -nE 's/^[[:space:]]*cd[[:space:]]+([\"'\'']?[~/][^[:space:];&|]*).*/\1/p' <<<"$cmd" | head -n 1)" \
+  "$(sed -nE 's/^[[:space:]]*cd[[:space:]]+([\"'\'']?([~/]|[A-Za-z]:)[^[:space:];&|]*).*/\1/p' <<<"$cmd" | head -n 1)" \
   "$(sed -nE 's/.*git[[:space:]]+-C[[:space:]]+([^[:space:]]+)[[:space:]]+commit.*/\1/p' <<<"$cmd" | head -n 1)"; do
   at="${at%[\"\']}"
   at="${at#[\"\']}"

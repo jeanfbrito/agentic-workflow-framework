@@ -128,12 +128,13 @@ class DriftTest(HookTest):
         (self.project / ".claude" / "outcome-paths").write_text("Content/\n")  # not committed: only in the main checkout
         tree = self.project.parent / "tree"
         git(self.project, "worktree", "add", "-q", "-b", "tool", str(tree))
+        at = tree.as_posix()  # a Bash command on Windows has C:/..., not a backslash path
         for i in range(15):
             git(tree, "commit", "-q", "--allow-empty", "-m", "tool %d" % i)
         self.assertIsNone(self.advice(), "the main checkout has no drift")
-        for n, (command, cwd) in enumerate((("git commit -m x", tree), ("git -C %s commit -m x" % tree, self.project),
-                                            ("cd %s && git commit -m x" % tree, self.project),
-                                            ('cd "%s" && git commit -m x' % tree, self.project))):
+        for n, (command, cwd) in enumerate((("git commit -m x", tree), ("git -C %s commit -m x" % at, self.project),
+                                            ("cd %s && git commit -m x" % at, self.project),
+                                            ('cd "%s" && git commit -m x' % at, self.project))):
             out = self.advice(command, cwd=str(cwd), session_id="w%d" % n)
             self.assertIsNotNone(out, command)
             self.assertIn("drift: 15 commits", out["additionalContext"])
