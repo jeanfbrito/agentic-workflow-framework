@@ -107,6 +107,7 @@ done
 for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
   remove_file "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
 done
+rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0
 # Saved Python path (Windows only; see hooks/agentic-python.sh).
 remove_file "$CLAUDE_DIR/.agentic-python"
 # The skill review's personal config (agentic-config.json) and history

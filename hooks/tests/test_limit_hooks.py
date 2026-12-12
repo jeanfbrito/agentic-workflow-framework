@@ -1,9 +1,11 @@
-"""hooks/subagent-limits.sh, limit-phrase-advisor.sh and drift-advisor.sh: run each script on a payload."""
+"""Run the hook scripts on real payloads, and check the doctrine that they point to."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -26,10 +28,10 @@ class HookTest(unittest.TestCase):
         (self.project / ".claude").mkdir(parents=True)
         self.state = Path(tmp.name) / "state"
 
-    def run_hook(self, name, payload):
+    def run_hook(self, name, payload, cwd=None):
         env = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.project), AGENTIC_STATE_DIR=str(self.state))
         r = subprocess.run([BASH, str(HOOKS / name)], input=json.dumps(payload), capture_output=True, text=True,
-                           env=env, encoding="utf-8")
+                           env=env, encoding="utf-8", cwd=cwd)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
 
@@ -58,7 +60,10 @@ class LimitPhraseTest(HookTest):
         self.assertIsNone(self.advice("dont re export things"))
         self.limits()
         for text in ("dont re export things", "leave velociraptor and ash-12 out for now",
-                     "blicky is useless, keep it out", "never hand me console commands", "Do not touch the map"):
+                     "blicky is useless, keep it out", "never hand me console commands", "Do not touch the map",
+                     "approved, just dont nudge the ticket", "yes commit but dont start the loop",
+                     "dont mention the other product in PRs", "não mexe no mapa", "ok, mas nao publica ainda",
+                     "deixa o menu de fora", "para de criar tickets", "nunca apaga os logs"):
             out = self.advice(text)
             self.assertIsNotNone(out, text)
             self.assertIn(".claude/limits.md", out["additionalContext"])
@@ -66,6 +71,9 @@ class LimitPhraseTest(HookTest):
     def test_other_messages_and_harness_text_get_nothing(self):
         self.limits()
         for text in ("how long until the 27 are done?", "yes build both", "trim it in the framework repo",
+                     "we dont need w11 for now", "dont need to ask, do all needed", "e2e suite dont runs in the CI?",
+                     "make the chip dont merge with the button", "I dont know if we need them there",
+                     "nao precisa nota pra receber", "auto away nao fica sempre ligado?",
                      "[SYSTEM NOTIFICATION - NOT USER INPUT] Do NOT interpret this <task-notification>",
                      "<agent-message from=\"a1\"> Do not merge </agent-message>"):
             self.assertIsNone(self.advice(text), text)
@@ -87,8 +95,8 @@ class DriftTest(HookTest):
             git(self.project, "commit", "-qm", "tool %d" % i)
 
     def advice(self, command="git commit -m x", **extra):
-        payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s1",
-                   "tool_input": {"command": command}, **extra}
+        payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s1",
+                   "cwd": str(self.project), "tool_input": {"command": command}, **extra}
         return self.run_hook("drift-advisor.sh", payload)
 
     def test_drift_at_the_limit_advises_one_time(self):
@@ -115,6 +123,63 @@ class DriftTest(HookTest):
         (self.project / "Content" / "gun.txt").write_text("2")
         git(self.project, "commit", "-qam", "a second gun")
         self.assertIsNone(self.advice())
+
+    def test_the_count_is_for_the_checkout_that_got_the_commit(self):
+        (self.project / ".claude" / "outcome-paths").write_text("Content/\n")  # not committed: only in the main checkout
+        tree = self.project.parent / "tree"
+        git(self.project, "worktree", "add", "-q", "-b", "tool", str(tree))
+        for i in range(15):
+            git(tree, "commit", "-q", "--allow-empty", "-m", "tool %d" % i)
+        self.assertIsNone(self.advice(), "the main checkout has no drift")
+        for n, (command, cwd) in enumerate((("git commit -m x", tree), ("git -C %s commit -m x" % tree, self.project),
+                                            ("cd %s && git commit -m x" % tree, self.project),
+                                            ('cd "%s" && git commit -m x' % tree, self.project))):
+            out = self.advice(command, cwd=str(cwd), session_id="w%d" % n)
+            self.assertIsNotNone(out, command)
+            self.assertIn("drift: 15 commits", out["additionalContext"])
+
+
+class TestRunTest(HookTest):
+    def advice(self, ms, event="PostToolUse", command="yarn test"):
+        return self.run_hook("test-run-advisor.sh", {"hook_event_name": event, "session_id": "s%s%s" % (ms, event),
+                                                     "duration_ms": ms, "tool_input": {"command": command}})
+
+    def test_only_a_slow_run_gets_advice_also_when_it_failed(self):
+        self.assertIsNone(self.advice(59999))
+        self.assertIsNone(self.advice(90000, command="ls"))
+        for event in ("PostToolUse", "PostToolUseFailure"):
+            out = self.advice(90000, event)
+            self.assertEqual(out["hookEventName"], event)
+            self.assertIn("took 90 s", out["additionalContext"])
+
+
+class SessionScanTest(HookTest):
+    def test_old_handoffs_are_one_line(self):
+        handoffs = self.project / ".localdev" / "workflow" / "handoffs"
+        handoffs.mkdir(parents=True)
+        for name, days in (("new", 1), ("old-a", 30), ("old-b", 161)):
+            f = handoffs / (name + ".md")
+            f.write_text("x")
+            os.utime(f, (time.time() - days * 86400,) * 2)
+        text = self.run_hook("session-scan.sh", {"source": "startup"}, cwd=self.project)["additionalContext"]
+        self.assertIn("new.md", text)
+        self.assertIn("2 handoff(s) older than 7 days", text)
+        self.assertNotIn("old-", text)
+
+
+class DoctrineTest(unittest.TestCase):
+    TEXT = (HOOKS.parent / "AGENTIC.md").read_text(encoding="utf-8")
+
+    def test_agentic_md_stays_small(self):
+        # It loads in each session and each subagent. It was cut to 5.2 KB in 2026-09 and grew back to 16.7 KB.
+        self.assertLessEqual(len(self.TEXT.encode()), 9000,
+                             "move detail to skills/agentic-workflow/references/ or to a hook")
+
+    def test_each_hook_points_to_a_section_that_exists(self):
+        sections = re.findall(r"^## (.+)$", self.TEXT, re.M)
+        for hook in HOOKS.glob("*.sh"):
+            for ref in re.findall(r"AGENTIC\.md § ([^\n]*)", hook.read_text(encoding="utf-8")):
+                self.assertTrue(any(ref.startswith(s) for s in sections), "%s: § %s" % (hook.name, ref[:40]))
 
 
 if __name__ == "__main__":

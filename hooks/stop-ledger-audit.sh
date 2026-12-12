@@ -379,7 +379,10 @@ def main():
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "Stop",
-            "additionalContext": body(fresh).rstrip("\n"),
+            # The user often sees only the last message of a turn. Without this
+            # line, a short ledger note took the place of the report.
+            "additionalContext": body(fresh) + "\nAfter the ledger update, end with the result of your report "
+            "again (what was done, what the user must do), not with a note about the ledger.",
         }
     }))
 

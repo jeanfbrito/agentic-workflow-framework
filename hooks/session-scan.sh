@@ -26,7 +26,7 @@ case "${BASH_SOURCE[0]}" in */* | *\\*) _agentic_lib="${BASH_SOURCE[0]%[/\\]*}/a
 #      file must not recreate itself forever)
 #   2. active blocker H2 titles + each one's "Default if no answer" line
 #   3. open [todo]/[doing]/[blocked] card titles + their Attempts line
-#   4. handoff filenames + age (stale >7d warning kept)
+#   4. handoff filenames + age; those older than 7 days are one count line
 #   5. "agentic: armed" -- only when nothing else was printed
 #
 # On `startup`/`clear`, any stale snapshot is deleted silently (no
@@ -214,7 +214,7 @@ def main():
                 add(card_lines)
             i += 1
 
-    # 4. Handoffs -- filenames + age, stale >7d warning kept.
+    # 4. Handoffs -- filenames + age. Older than 7 days: one line with the count.
     handoffs_dir = os.path.join(WORKFLOW_DIR, "handoffs")
     if os.path.isdir(handoffs_dir):
         try:
@@ -222,6 +222,7 @@ def main():
         except Exception:
             names = []
         now = time.time()
+        old = 0
         for name in names:
             if not name.endswith(".md"):
                 continue
@@ -232,12 +233,11 @@ def main():
                 mtime = now
             age_days = int((now - mtime) // 86400)
             if age_days > 7:
-                add([clip(
-                    f"\U0001F4CB Open handoff: {name} (age: {age_days}d) "
-                    "— stale, resume or absorb into done.md"
-                )])
+                old += 1
             else:
                 add([clip(f"\U0001F4CB Open handoff: {name} (age: {age_days}d)")])
+        if old:
+            add([f"\U0001F4CB {old} handoff(s) older than 7 days in {WORKFLOW_DIR}/handoffs/"])
 
     # 5. Armed marker -- only when nothing else was printed.
     if not blocks:

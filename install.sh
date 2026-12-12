@@ -169,6 +169,7 @@ done
 for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
   install_file "$hook_src" "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
 done
+rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0: its advice came after the push
 
 # ---------------------------------------------------------------------------
 # 3b. Skills -- dynamic install (loop over skills/*/)

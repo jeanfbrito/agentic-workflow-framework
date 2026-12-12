@@ -236,16 +236,31 @@ def project_root(cwd):
     return None
 
 
+def project_name(root):
+    """The repository name. A linked worktree (its .git is a file that points to
+    <main>/.git/worktrees/<id>) has the name of its main checkout: each worktree
+    counted as a project of its own, and 32 skills became 332 rows."""
+    try:
+        gitdir = (root / ".git").read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+    except OSError:  # a folder: the main checkout
+        return root.name
+    parts = Path(gitdir).parts
+    if len(parts) > 3 and parts[-2] == "worktrees":
+        return Path(*parts[:-3]).name if parts[-3] == ".git" else parts[-3]
+    return root.name
+
+
 def project_skills(roots):
     skills = {}
-    for root in sorted(roots):
+    # The main checkout first: its copy of a skill gives the path.
+    for root in sorted(roots, key=lambda r: (not (r / ".git").is_dir(), r)):
         for name, skill_md in skill_dirs(root / ".claude" / "skills"):
-            key = f"{root.name}/{name}"
+            key = f"{project_name(root)}/{name}"
             skills.setdefault(key, {
                 "name": name,
                 "key": key,
                 "stage": "project",
-                "project": root.name,
+                "project": project_name(root),
                 "path": str(skill_md.parent),
                 "description": read_description(skill_md),
             })
@@ -418,7 +433,7 @@ def measure(cfg, days, long_days):
             keys = match_invocation(raw_name, by_name)
             # A project skill counts only inside its own project.
             keys = [k for k in keys if inventory[k]["stage"] != "project"
-                    or (root and inventory[k]["project"] == root.name)]
+                    or (root and inventory[k]["project"] == project_name(root))]
             if not keys:
                 if raw_name.split(":")[-1] in BUILTIN:
                     continue
@@ -431,7 +446,7 @@ def measure(cfg, days, long_days):
                     skill["uses_short"] += 1
                 skill["weeks"].add(iso_week(ts))
                 if root:
-                    skill["projects"].add(root.name)
+                    skill["projects"].add(project_name(root))
                 if not skill["last_used"] or ts.isoformat() > skill["last_used"]:
                     skill["last_used"] = ts.date().isoformat()
 
@@ -449,7 +464,7 @@ def measure(cfg, days, long_days):
     def label(s):
         root = project_root(s["cwd"])
         return {
-            "project": root.name if root else (s["cwd"] or "?"),
+            "project": project_name(root) if root else (s["cwd"] or "?"),
             "date": s["last_ts"].date().isoformat(),
             "subagent": s["subagent"],
             "prompt": s["first_prompt"] or "",

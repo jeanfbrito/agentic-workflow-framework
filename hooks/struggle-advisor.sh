@@ -5,8 +5,7 @@
 # task tool (a probe, a repro script, a parser) often ends the loop: the agent
 # observes through the tool instead of through each retry. This hook counts
 # Bash failures per session. At the third failure in 15 minutes it advises the
-# agent to build a task tool (AGENTIC.md § Completion and Evidence, "Build the
-# tool when you struggle"). It never blocks.
+# agent to build a task tool (AGENTIC.md § Build the tool). It never blocks.
 #
 # Skips: subagent calls (agent_id in the payload), and failures with no output
 # after the "Exit code N" line (a grep with no match, a `test` that is false).
@@ -41,6 +40,6 @@ if [ -f "$stamp" ]; then
 fi
 echo "$now" >"$stamp"
 
-msg="struggle: three commands failed in the last 15 minutes. Do not retry by hand again. If you repeat the same observation (read a log, decode a format, check a page, compare an output), write a small task tool in the scratchpad: a probe, a repro script, a parser, or a diff check. Prove it on one case with a known answer, then use it. If two approaches failed, write down the premise they share and test it first. See AGENTIC.md § Completion and Evidence."
+msg="struggle: three commands failed in the last 15 minutes. Do not retry by hand again. If you repeat the same observation (read a log, decode a format, check a page, compare an output), write a small task tool in the scratchpad: a probe, a repro script, a parser, or a diff check. Prove it on one case with a known answer, then use it. If two approaches failed, write down the premise they share and test it first. See AGENTIC.md § Build the tool."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PostToolUseFailure", additionalContext: $m}}'
 exit 0

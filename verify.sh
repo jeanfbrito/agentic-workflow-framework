@@ -147,69 +147,34 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Check 5b -- test-run advisor: fires on a foreground test or type-check run,
-# skips background runs, subagents and other commands. The first case is the
+# Check 5b -- test-run advisor: fires after a slow foreground test or type-check
+# run, skips fast runs, background runs, subagents and other commands. The first case is the
 # real command that ran three times in one session, once per cherry-pick batch.
 # ---------------------------------------------------------------------------
 
 TRA_STATE=$(mktemp -d)
 tra() { AGENTIC_STATE_DIR="$TRA_STATE" bash "$SCRIPT_DIR/hooks/test-run-advisor.sh" 2>/dev/null; }
-TRA_REAL=$(echo '{"session_id":"v1","tool_input":{"command":"cd apps/meteor && TZ=UTC npx jest client/lib/e2ee client/lib/e2eeSearch 2>&1 | grep Tests"}}' | tra)
-TRA_AGAIN=$(echo '{"session_id":"v1","tool_input":{"command":"yarn test src/x"}}' | tra)
-TRA_TSC=$(echo '{"session_id":"v2","tool_input":{"command":"npx tsc --noEmit --skipLibCheck"}}' | tra)
-TRA_BG=$(echo '{"session_id":"v3","tool_input":{"command":"yarn test","run_in_background":true}}' | tra)
-TRA_SUB=$(echo '{"session_id":"v4","agent_id":"a1","tool_input":{"command":"yarn test"}}' | tra)
-TRA_OTHER=$(echo '{"session_id":"v5","tool_input":{"command":"ls jest.config.js"}}' | tra)
+TRA_REAL=$(echo '{"duration_ms":75000,"session_id":"v1","tool_input":{"command":"cd apps/meteor && TZ=UTC npx jest client/lib/e2ee client/lib/e2eeSearch 2>&1 | grep Tests"}}' | tra)
+TRA_AGAIN=$(echo '{"duration_ms":75000,"session_id":"v1","tool_input":{"command":"yarn test src/x"}}' | tra)
+TRA_TSC=$(echo '{"duration_ms":75000,"session_id":"v2","tool_input":{"command":"npx tsc --noEmit --skipLibCheck"}}' | tra)
+TRA_BG=$(echo '{"duration_ms":75000,"session_id":"v3","tool_input":{"command":"yarn test","run_in_background":true}}' | tra)
+TRA_SUB=$(echo '{"duration_ms":75000,"session_id":"v4","agent_id":"a1","tool_input":{"command":"yarn test"}}' | tra)
+TRA_FAST=$(echo '{"duration_ms":12000,"session_id":"v6","tool_input":{"command":"yarn test"}}' | tra)
+TRA_OTHER=$(echo '{"duration_ms":75000,"session_id":"v5","tool_input":{"command":"ls jest.config.js"}}' | tra)
 rm -rf "$TRA_STATE"
 if ! command -v jq >/dev/null 2>&1; then
   # The hook is silent by design without jq. Report it, do not fail.
-  echo "[-] test-run advisor: foreground jest and tsc runs get advice (SKIPPED: jq is not installed)"
+  echo "[-] test-run advisor: slow foreground jest and tsc runs get advice (SKIPPED: jq is not installed)"
 elif echo "$TRA_REAL" | grep -q 'test-run:' && echo "$TRA_TSC" | grep -q 'test-run:'; then
-  check "test-run advisor: foreground jest and tsc runs get advice" "$PASS"
+  check "test-run advisor: slow foreground jest and tsc runs get advice" "$PASS"
 else
-  check "test-run advisor: foreground jest and tsc runs get advice" "$FAIL"
+  check "test-run advisor: slow foreground jest and tsc runs get advice" "$FAIL"
 fi
-if [ -z "$TRA_AGAIN$TRA_BG$TRA_SUB$TRA_OTHER" ]; then
-  check "test-run advisor: rate limit, background, subagent and non-test commands stay silent" "$PASS"
+if [ -z "$TRA_AGAIN$TRA_BG$TRA_SUB$TRA_FAST$TRA_OTHER" ]; then
+  check "test-run advisor: fast runs, rate limit, background, subagent and non-test commands stay silent" "$PASS"
 else
-  check "test-run advisor: rate limit, background, subagent and non-test commands stay silent" "$FAIL"
+  check "test-run advisor: fast runs, rate limit, background, subagent and non-test commands stay silent" "$FAIL"
 fi
-
-# ---------------------------------------------------------------------------
-# Check 5b2 -- push-run advisor: before a git push, it lists the queued or
-# running CI runs of the branch. The first case is the real one: a test-only
-# push cancelled a queued signed macOS build.
-# ---------------------------------------------------------------------------
-
-PRA_RUNS='[{"databaseId":44414726503,"workflowName":"Build pull request artifacts","status":"queued","headSha":"280a52a42aa"},{"databaseId":1,"workflowName":"Validate pull request","status":"completed","headSha":"280a52a42aa"}]'
-pra() { PUSH_ADVISOR_RUNS_JSON="$1" bash "$SCRIPT_DIR/hooks/push-run-advisor.sh" 2>/dev/null; }
-pra_input() { printf '{"cwd":"%s","tool_input":{"command":"%s"}}' "$SCRIPT_DIR" "$1"; }
-PRA_REAL=$(pra_input 'git add x \u0026\u0026 git commit -qm y \u0026\u0026 git push -q' | pra "$PRA_RUNS")
-PRA_DONE=$(pra_input 'git push' | pra '[{"databaseId":1,"workflowName":"W","status":"completed","headSha":"abc"}]')
-PRA_SUB=$(printf '{"agent_id":"a1","cwd":"%s","tool_input":{"command":"git push"}}' "$SCRIPT_DIR" | pra "$PRA_RUNS")
-PRA_OTHER=$(pra_input 'git status' | pra "$PRA_RUNS")
-if echo "$PRA_REAL" | grep -q 'push-run:.*#44414726503 (queued' && ! echo "$PRA_REAL" | grep -q '#1 '; then
-  check "push-run advisor: a push lists the queued build and not the finished run" "$PASS"
-else
-  check "push-run advisor: a push lists the queued build and not the finished run" "$FAIL"
-fi
-if [ -z "$PRA_DONE$PRA_SUB$PRA_OTHER" ]; then
-  check "push-run advisor: no active run, subagent and non-push commands stay silent" "$PASS"
-else
-  check "push-run advisor: no active run, subagent and non-push commands stay silent" "$FAIL"
-fi
-# `git push origin feat` from another branch: the runs that matter are those of feat.
-PRA_DIR=$(mktemp -d)
-git -C "$PRA_DIR" init -q \
-  && git -C "$PRA_DIR" -c user.name=verify -c user.email=verify@localhost commit -q --allow-empty -m init \
-  && git -C "$PRA_DIR" branch feat
-PRA_BRANCH=$(printf '{"cwd":"%s","tool_input":{"command":"git push origin feat"}}' "$(agentic_native_path "$PRA_DIR")" | pra "$PRA_RUNS")
-if echo "$PRA_BRANCH" | grep -q 'push-run: branch feat has'; then
-  check "push-run advisor: names the pushed branch when it is not the current one" "$PASS"
-else
-  check "push-run advisor: names the pushed branch when it is not the current one" "$FAIL"
-fi
-rm -rf "$PRA_DIR"
 
 # ---------------------------------------------------------------------------
 # Check 5b3 -- format-check advisor: before a commit or push, it names the

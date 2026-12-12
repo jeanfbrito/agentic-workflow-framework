@@ -46,6 +46,20 @@ class NudgeTest(unittest.TestCase):
         self.assertEqual(popen.call_count, 1)
 
 
+class WorktreeTest(unittest.TestCase):
+    def test_a_linked_worktree_is_not_a_project_of_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            main, tree = Path(tmp) / "app", Path(tmp) / "agent-a1"
+            (main / ".git" / "worktrees" / "agent-a1").mkdir(parents=True)
+            for root in (main, tree):
+                (root / ".claude/skills/ship").mkdir(parents=True)
+                (root / ".claude/skills/ship/SKILL.md").write_text("---\nname: ship\ndescription: x\n---\n")
+            (tree / ".git").write_text("gitdir: %s\n" % (main / ".git" / "worktrees" / "agent-a1"))
+            skills = skill_review.project_skills({main, tree})
+        self.assertEqual(list(skills), ["app/ship"])
+        self.assertEqual(skills["app/ship"]["path"], str(main / ".claude/skills/ship"))
+
+
 class ScanSessionTailTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
