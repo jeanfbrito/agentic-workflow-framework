@@ -10,10 +10,12 @@ runtime instructions. This framework adds no permissions.
 - A tool serves the asked outcome (see "Build the tool"). When tool work grows into a project of its own, stop
   and ask the user before you continue.
 - Use the project's driver and its flags for a batch. Do not write a pool, a loop or a second runner next to it.
-- A limit that the user sets in chat ("do not re-export", "leave X out") is scope. Save it in memory in the same
-  turn, and copy it into the brief of every agent that you start. A request to go faster changes how, never what.
-  Better: keep the limits in a project file that `CLAUDE.md` loads, and let a PreToolUse hook on `Agent` add
-  that file to each agent prompt (`updatedInput`).
+- A limit that the user sets in chat ("do not re-export", "leave X out") is scope. Add one line with the date to
+  the project's `.claude/limits.md` in the same turn, and import that file in `CLAUDE.md`. The
+  `subagent-limits.sh` hook gives it to each subagent: a built-in subagent (Explore, Plan) does not load
+  `CLAUDE.md`. A request to go faster changes how, never what.
+- Count progress in outcome commits. List the outcome paths in `.claude/outcome-paths` (for example `Content/`).
+  `drift-advisor.sh` warns at a commit when 15 commits did not touch them.
 - A fault of one item drops that item. Do not restart a batch for it.
 
 ## Operating mode

@@ -1,6 +1,6 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "Multi-agent orchestration conventions: orchestrator mode, 10 subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",
@@ -77,6 +77,11 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestrator.sh\"",
             "timeout": 5,
             "statusMessage": "Orchestrator check..."
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/limit-phrase-advisor.sh\"",
+            "timeout": 5
           }
         ]
       }
@@ -110,6 +115,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/format-check-advisor.sh\"",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/drift-advisor.sh\"",
+            "timeout": 5
           }
         ]
       },
@@ -141,6 +151,17 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/struggle-advisor.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-limits.sh\"",
             "timeout": 5
           }
         ]
