@@ -32,9 +32,12 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | PreCompact | `pre-compact.sh` | Saves a snapshot of the in-flight cards |
   | Stop | `stop-ledger-audit.sh` | Audits ledger hygiene. Each warning shows one time per session |
   | UserPromptSubmit | `orchestrator.sh` | Reinforces the operating mode on a work prompt |
+  | UserPromptSubmit | `limit-phrase-advisor.sh` | Advises to save a limit that the user sets in chat to `.claude/limits.md` (opt-in: the file exists) |
+  | SubagentStart | `subagent-limits.sh` | Adds `.claude/limits.md` to the context of each subagent, of each type (opt-in: the file exists) |
   | PreToolUse (Bash) | `test-run-advisor.sh` | Advises a background run for a test or type-check command |
   | PreToolUse (Bash) | `push-run-advisor.sh` | Warns before a push that can cancel active CI runs |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
+  | PreToolUse (Bash) | `drift-advisor.sh` | Before a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
   | PreToolUse (GitNexus tools) | `gitnexus-scope.cjs` | Scopes GitNexus calls to the current checkout |
   | PreToolUse (Edit, Write, MultiEdit, Bash) | `harness-leak-advisor.sh` | Flags a personal tool that a shared repository names |
   | PostToolUseFailure (Bash) | `struggle-advisor.sh` | Advises a task tool after repeated command failures |
