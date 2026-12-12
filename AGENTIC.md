@@ -12,6 +12,8 @@ runtime instructions. This framework adds no permissions.
 - Use the project's driver and its flags for a batch. Do not write a pool, a loop or a second runner next to it.
 - A limit that the user sets in chat ("do not re-export", "leave X out") is scope. Save it in memory in the same
   turn, and copy it into the brief of every agent that you start. A request to go faster changes how, never what.
+  Better: keep the limits in a project file that `CLAUDE.md` loads, and let a PreToolUse hook on `Agent` add
+  that file to each agent prompt (`updatedInput`).
 - A fault of one item drops that item. Do not restart a batch for it.
 
 ## Operating mode
