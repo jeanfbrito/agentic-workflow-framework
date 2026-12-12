@@ -97,8 +97,11 @@ jobs:
             exit 1
           fi
 
-      - name: Python unit tests
-        run: python -I -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Python unit tests (every test folder)
+        run: |
+          for d in tests hooks/tests skills/*/tests; do
+            python -I -m unittest discover -s "$d" -p 'test_*.py' -v
+          done
 
       - name: Set temp HOME for install/uninstall smoke tests
         # Python on Windows reads USERPROFILE, not HOME, for "~". Set both.
@@ -152,6 +155,12 @@ jobs:
 
       - name: Set temp HOME for install/uninstall smoke tests
         run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+
+      - name: Python unit tests (every test folder)
+        run: |
+          for d in tests hooks/tests skills/*/tests; do
+            python3 -I -m unittest discover -s "$d" -p 'test_*.py' -v
+          done
 
       - name: Uninstall with nothing installed
         run: bash uninstall.sh --yes

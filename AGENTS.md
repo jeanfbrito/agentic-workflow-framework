@@ -21,6 +21,11 @@ git config core.hooksPath .githooks
   every tracked script and stops the commit on a finding. The CI job runs
   `bash .githooks/pre-commit --all`, so the file list and the flags are in
   that one file.
-- **`pre-push`**: the hook gives a note when plugin files changed after the
-  version in `.claude-plugin/plugin.json` was set. Claude Code installs a new
-  plugin version only when that version changes. The push continues.
+- **`pre-push`**: the hook runs the unit tests and the install, verify and
+  uninstall smoke tests on a clean clone of each pushed commit. A failure stops
+  the push. It takes about 1 minute, and a commit that passed is not
+  checked again. CI is still the only check on Windows and Linux, so push a
+  branch before you move `main`. The hook also gives a note when plugin files
+  changed after the version in `.claude-plugin/plugin.json` was set. Claude
+  Code installs a new plugin version only when that version changes. That note
+  does not stop the push.

@@ -46,4 +46,4 @@
 **Insight**: `ubuntu-latest` is Ubuntu 26.04, and its `mkdir` is from uutils coreutils 0.10. When two processes race on one path, the two of them get exit 0. This occurred in 62 of 300 rounds, and in 0 of 300 with GNU `mkdir`. bash noclobber opens the file with `O_EXCL` and does not use coreutils.
 **Implication**: Do not use `mkdir` as a lock. `scripts/ledger-append.sh` creates its lock file with `(set -o noclobber; echo "$$" > "$LOCK_PATH")`. When a check fails only on CI, read the image name in the job log and reproduce on that image before you examine timing. The check now prints its reason.
 
-- **Skill candidate: pre-push check.** Build the pull result in a scratch clone. Run the CI job steps in a container of the same image as the runner, and run the install matrix. Push a branch, wait for CI, then move `main`. Done one time by hand on 2026-12-10.
+- **Done on 2026-12-12: the pre-push check.** `.githooks/pre-push` runs the unit and smoke tests on a clean clone of each pushed commit. For a Linux-only fault, run the CI job steps in a container of the same image as the runner. Push a branch, wait for CI, then move `main`.

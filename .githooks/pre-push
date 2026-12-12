@@ -1,29 +1,92 @@
 #!/usr/bin/env bash
-# pre-push -- say when plugin files changed after the version in plugin.json
-# was set. Claude Code installs a new plugin version only when that version
-# changes. The version stayed at 0.4.0 for 17 commits, and plugin users did
-# not get them. This is advice: the push continues.
+# pre-push -- two checks before a push.
+#
+# 1. A note when plugin files changed after the version in plugin.json was
+#    set. Claude Code installs a new plugin version only when that version
+#    changes. The version stayed at 0.4.0 for 17 commits, and plugin users did
+#    not get them. This is advice: the push continues.
+# 2. The unit tests and the install, verify and uninstall smoke tests of the
+#    CI job, on a clean clone of each pushed commit, with a temporary HOME. A
+#    failure stops the push. Of 60 CI runs up to 2026-12-12, 17 failed, most
+#    of them in these steps. It takes about 1 minute. A commit that passed is
+#    not checked again. Windows and Linux faults still show only on CI, so
+#    push a branch first.
 #
 # Turn it on once per clone:   git config core.hooksPath .githooks
+# Push without the checks:     git push --no-verify
 # shortcut: compares with HEAD, not with the commit that the push sends.
 # Upgrade when a push of a different branch gives a wrong note.
 
 set -u
 
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-manifest=.claude-plugin/plugin.json
-[ -f "$manifest" ] || exit 0
 
-# The last commit that changed the version line.
-last=$(git log -1 --format=%H -G'"version"' -- "$manifest" 2>/dev/null)
-[ -n "$last" ] || exit 0
+version_note() {
+  manifest=.claude-plugin/plugin.json
+  [ -f "$manifest" ] || return 0
 
-# The files that a plugin install runs or loads. Tests are not in that set,
-# and agentic-settings.py is a tool of the shell installer only.
-n=$(git diff --name-only "$last" HEAD -- .claude-plugin AGENTIC.md agents commands hooks skills scripts \
-      ':!hooks/tests' ':!skills/*/tests' ':!scripts/agentic-settings.py' 2>/dev/null | wc -l | tr -d ' ')
-[ "$n" -gt 0 ] || exit 0
+  # The last commit that changed the version line.
+  last=$(git log -1 --format=%H -G'"version"' -- "$manifest" 2>/dev/null)
+  [ -n "$last" ] || return 0
 
-version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)
-echo "pre-push: $n plugin file(s) changed after the version was set to $version. Plugin users get them only after a new version in $manifest." >&2
+  # The files that a plugin install runs or loads. Tests are not in that set,
+  # and agentic-settings.py is a tool of the shell installer only.
+  n=$(git diff --name-only "$last" HEAD -- .claude-plugin AGENTIC.md agents commands hooks skills scripts \
+        ':!hooks/tests' ':!skills/*/tests' ':!scripts/agentic-settings.py' 2>/dev/null | wc -l | tr -d ' ')
+  [ "$n" -gt 0 ] || return 0
+
+  version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)
+  echo "pre-push: $n plugin file(s) changed after the version was set to $version. Plugin users get them only after a new version in $manifest." >&2
+}
+
+# The exit code is 0 when the commit $1 passes.
+smoke() {
+  local sha=$1 work rc=0
+  work=$(mktemp -d) || return 1
+  # A separate process: bash ignores `set -e` in a subshell that `||` follows.
+  bash -e -s -- "$PWD" "$work" "$sha" >"$work/log" 2>&1 <<'STEPS' || rc=$?
+git clone -q --no-checkout "$1" "$2/repo"
+cd "$2/repo"
+git checkout -q --detach "$3"
+mkdir "$2/home"
+export HOME="$2/home"
+unset CLAUDE_CONFIG_DIR
+for d in tests hooks/tests skills/*/tests; do
+  python3 -I -m unittest discover -s "$d" -p 'test_*.py' </dev/null
+done
+bash install.sh --yes </dev/null
+bash verify.sh </dev/null
+bash uninstall.sh --yes </dev/null
+echo "pre-push: all steps ran"
+STEPS
+  # The last line proves that no step ended the script early.
+  [ "$rc" -ne 0 ] || tail -1 "$work/log" | grep -qx 'pre-push: all steps ran' || rc=1
+  if [ "$rc" -ne 0 ]; then
+    grep -E '^(\[ \]|FAIL|ERROR)' "$work/log" >&2
+    tail -25 "$work/log" >&2
+  fi
+  rm -rf "$work"
+  return "$rc"
+}
+
+version_note
+[ -f install.sh ] || exit 0
+
+# git sets GIT_DIR and more for a hook. With them, the git commands of the
+# tests would act on this repo and not on their temporary repos.
+passed="$(cd "$(git rev-parse --git-common-dir)" && pwd)/agentic-pre-push-passed"
+while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars)
+
+# stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per ref.
+while read -r _ sha _ _; do
+  case "$sha" in '' | *[!0]*) ;; *) continue ;; esac # all zeros: a branch delete
+  [ -n "$sha" ] || continue
+  grep -qx "$sha" "$passed" 2>/dev/null && continue
+  echo "pre-push: checking ${sha:0:7} on a clean clone (about 1 minute)..." >&2
+  if ! smoke "$sha"; then
+    echo "pre-push: ${sha:0:7} fails the checks above, so the push stopped. Fix them, or push with --no-verify." >&2
+    exit 1
+  fi
+  echo "$sha" >>"$passed"
+done
 exit 0
