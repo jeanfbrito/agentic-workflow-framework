@@ -34,6 +34,8 @@ HOOKS = [
     ("PostToolUseFailure", "Bash", "test-run-advisor.sh", 5),
     ("PreToolUse", "Bash", "format-check-advisor.sh", 20),
     ("PostToolUse", "Bash", "drift-advisor.sh", 5),
+    ("PostToolUse", "Bash", "context-advisor.sh", 5),
+    ("PreToolUse", "Agent|Task", "role-advisor.sh", 5),
     ("PreToolUse", "mcp__gitnexus__.*", "gitnexus-scope.cjs", 5),
     ("PreToolUse", "Edit|Write|MultiEdit|Bash", "harness-leak-advisor.sh", 5),
     ("PostToolUseFailure", "Bash", "struggle-advisor.sh", 5),

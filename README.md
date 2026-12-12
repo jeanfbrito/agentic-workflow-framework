@@ -37,6 +37,8 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | PostToolUse, PostToolUseFailure (Bash) | `test-run-advisor.sh` | Advises a background run after a foreground test or type-check run of 60 s or more |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
   | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
+  | PostToolUse (Bash) | `context-advisor.sh` | After a commit or a completion entry, advises a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |
+  | PreToolUse (Agent) | `role-advisor.sh` | Names the roles one time per session, when a subagent has no role and no model |
   | PreToolUse (GitNexus tools) | `gitnexus-scope.cjs` | Scopes GitNexus calls to the current checkout |
   | PreToolUse (Edit, Write, MultiEdit, Bash) | `harness-leak-advisor.sh` | Flags a personal tool that a shared repository names |
   | PostToolUseFailure (Bash) | `struggle-advisor.sh` | Advises a task tool after repeated command failures |

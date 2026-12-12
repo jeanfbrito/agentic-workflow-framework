@@ -1,6 +1,6 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Multi-agent orchestration conventions: orchestrator mode, 10 subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",
@@ -109,6 +109,16 @@
         ]
       },
       {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/role-advisor.sh\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "mcp__gitnexus__.*",
         "hooks": [
           {
@@ -169,6 +179,11 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/drift-advisor.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/context-advisor.sh\"",
             "timeout": 5
           }
         ]

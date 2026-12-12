@@ -154,6 +154,50 @@ class TestRunTest(HookTest):
             self.assertIn("took 90 s", out["additionalContext"])
 
 
+class ContextTest(HookTest):
+    def advice(self, tokens, command="git commit -m x", session="s1", **extra):
+        def turn(n, **more):
+            return json.dumps({"type": "assistant", "message": {"usage": {
+                "input_tokens": 5, "cache_read_input_tokens": n - 5, "cache_creation_input_tokens": 0}}, **more})
+        log = self.project / "t.jsonl"
+        # A subagent turn and a line that is cut do not change the size of the main thread.
+        log.write_text("\n".join([turn(1000), turn(tokens), turn(900000, isSidechain=True), '{"type": "assis']))
+        return self.run_hook("context-advisor.sh", {
+            "hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": session,
+            "transcript_path": log.as_posix(), "tool_input": {"command": command}, **extra})
+
+    def test_a_large_context_gets_one_advice_at_a_stop_point(self):
+        self.assertIsNone(self.advice(199999))
+        self.assertIsNone(self.advice(250000, command="git status"))
+        self.assertIsNone(self.advice(250000, agent_id="a1"))
+        self.assertIn("about 250K tokens", self.advice(250000)["additionalContext"])
+        self.assertIsNone(self.advice(250000), "one advice per session in 2 hours")
+        self.assertIsNotNone(self.advice(250000, "bash ~/.claude/hooks/ledger-append.sh done", "s2"))
+
+    def test_no_transcript_gives_no_output(self):
+        self.assertIsNone(self.advice(250000, transcript_path="/no/such/file"))
+
+class RoleTest(HookTest):
+    def advice(self, session="s1", agent_id=None, **tool_input):
+        return self.run_hook("role-advisor.sh", {"hook_event_name": "PreToolUse", "tool_name": "Agent",
+                                                 "session_id": session, "agent_id": agent_id, "tool_input": tool_input})
+
+    def test_only_an_agent_with_no_role_and_no_model_gets_one_advice(self):
+        self.assertIsNone(self.advice(subagent_type="finder"))
+        self.assertIsNone(self.advice(subagent_type="general-purpose", model="haiku"))
+        self.assertIsNone(self.advice(subagent_type="general-purpose", agent_id="a1"))
+        self.assertIn("finder", self.advice(subagent_type="general-purpose")["additionalContext"])
+        self.assertIsNone(self.advice(subagent_type="general-purpose"), "one advice per session")
+        self.assertIsNotNone(self.advice(session="s2", prompt="x"), "no type is general-purpose")
+
+    def test_each_role_in_the_advice_exists(self):
+        text = self.advice(subagent_type="general-purpose")["additionalContext"]
+        roles = {p.stem for p in (HOOKS.parent / "agents").glob("*.md")}
+        named = set(re.findall(r"(\S+)(?: or (\S+))? \(", text.split("that fits: ")[1]))
+        self.assertTrue(named)
+        for role in {r for pair in named for r in pair if r}:
+            self.assertIn(role, roles)
+
 class SessionScanTest(HookTest):
     def test_old_handoffs_are_one_line(self):
         handoffs = self.project / ".localdev" / "workflow" / "handoffs"

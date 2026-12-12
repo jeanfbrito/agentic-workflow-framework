@@ -40,6 +40,8 @@ runtime instructions. This framework adds no permissions.
 
 - Reuse the context you have. For continuing work, read the open card and its handoff. Treat memory as
   historical data, not proof of current state: check it against the source.
+- Each turn reads the full context again. When a task is complete and the context is large, propose `/handoff` (if
+  work stays open) and `/clear` in the report.
 - Read enough source to understand the contract you change. A small edit needs no repository survey.
 - Resolve ordinary choices from the request and the evidence. When running something answers the question
   (behavior, timing, output), run it instead of asking. Ask only when the answer changes the outcome or needs
