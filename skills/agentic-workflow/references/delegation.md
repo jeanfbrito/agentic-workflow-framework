@@ -137,6 +137,33 @@ in the main thread and tell the user, who can leave auto mode with Shift+Tab.
 A hook that you write gives its change as advice in auto mode, not as a
 changed input.
 
+## Runs with many workers
+
+These rules apply when one coordinator keeps several workers busy for hours. They come from one long run with
+16 workers, and from the scheduler of orca-ensemble.
+
+- Let code do the routine routing. A function reads the task states and the board, and gives the next step of each
+  task. It starts the ready tasks, sends a finished result to its next step and reminds a stalled worker. The coordinator
+  keeps the decisions: split a task, approve a plan, merge, ask the user. A coordinator that routes by hand loses
+  results while it works on one step. In the run above, a task waited 2 hours after its two reviews passed.
+- Run that function after each event and also on a sweep, every 30 seconds to 2 minutes. The sweep finds the events
+  that the coordinator did not see.
+- A task is ready when it is open and its dependencies are done.
+- Do not type into a worker or the coordinator during its turn. Send a message only after its turn ends. If a
+  message cannot go now, keep it and send it at the end of the turn or on the next sweep. Never drop it.
+- An ended turn is not a finished task. A worker can end its turn while it waits for another worker or for a
+  background command. It keeps its task. Remind it of the task at most two times, then tell the coordinator, which
+  wakes the worker or gives the task to another worker.
+- A worker does not wait in a command for another worker. It says in one line what it waits for and ends its turn.
+- A task that a reviewer sends back goes to a worker other than that reviewer. Get a review from another model than
+  the author. If no other model is free, use a new session of the same model.
+- Before a build starts, compare the files that it will change with the files of the builds that are open. When they
+  share a file, the build waits. A conflict found at merge time costs a full build and test cycle.
+- The state of the task in the runtime is the source of truth. The screen of a worker is a fallback. When the
+  runtime says that the task is open but the worker is idle for a long time, read its last message and decide.
+- Measure the normal time of each kind of step in the run. Set the time budget of each kind to about two times its
+  90th percentile.
+
 ## Processes and Results
 
 The main thread owns long-lived servers in a process session that survives
