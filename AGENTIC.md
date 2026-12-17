@@ -63,6 +63,10 @@ that can hold it:
 
 A rule that an agent broke twice moves up this list.
 
+When the user decides a fix, make the change in the same turn. Make it in the place that acts: the tool, the check,
+the skill and its installed copy. Then see it act on a real case. Do not record the decision as text and keep the old
+behavior. A decision counts as done only when the next run shows the new behavior.
+
 ## Build the tool
 
 - **Build the lever.** When work repeats across units or must be checked again, write the script, codemod or
