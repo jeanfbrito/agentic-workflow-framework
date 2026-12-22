@@ -13,7 +13,7 @@ git config core.hooksPath .githooks
 ```
 
 - **`commit-msg`**: commit messages here are public, so they follow Simplified
-  Technical English (see `AGENTIC.md` § Writing). The hook runs the
+  Technical English. The hook runs the
   `asd-ste100` linter and rejects a message with a hard finding. Without the
   linter, it warns and allows the commit. If a finding must stay, such as
   verbatim product text, commit with `--no-verify` and say why in the body.
