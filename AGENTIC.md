@@ -99,9 +99,7 @@ behavior. A decision counts as done only when the next run shows the new behavio
 
 ## Writing
 
-Write English in Simplified Technical English with the `asd-ste100` skill. Use strict mode for procedures, error
-messages and instructions to an agent. Use STE-flavored mode for reports, PRs, tickets, commits and docs. Run
-`~/.claude/skills/asd-ste100/scripts/ste-lint.py` on public text and fix each hard finding. Keep every hedge.
+Keep every hedge.
 Write rules for a model calmly, with the reason, without capitals or exclamation marks.
 
 ## Wiki and skills
