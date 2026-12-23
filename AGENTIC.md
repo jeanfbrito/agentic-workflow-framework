@@ -56,7 +56,7 @@ that can hold it:
 3. A hook that shows the rule when the command runs.
 4. The step list of the skill that owns the procedure.
 5. The project's `AGENTS.md` (it loads each session) for a rule of the project.
-6. One line in a lessons file, only for a judgment call that nothing above can hold. No stories.
+6. One line in the project's auto-memory, only for a judgment call that nothing above can hold. No stories.
 
 A rule that an agent broke twice moves up this list.
 
@@ -114,8 +114,9 @@ Write rules for a model calmly, with the reason, without capitals or exclamation
 
 ## Tools
 
-- GitNexus answers indexed structural and impact questions: `impact` before you edit a symbol, `detect_changes`
-  before you commit. Keep its files out of shared repositories
+- GitNexus answers indexed structural and impact questions. Run `impact` before you change code that several
+  callers share or a contract that is costly to break. Other edits need no query. Keep its files out of shared
+  repositories
   ([GitNexus](skills/agentic-workflow/references/gitnexus.md)).
 - Keep personal tools out of shared repositories. Shipped guidance must work without your MCP servers, plugins,
   roles and `~/.claude` paths.

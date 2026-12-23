@@ -1,6 +1,6 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Multi-agent orchestration conventions: operating mode, 9 subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",

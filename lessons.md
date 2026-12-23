@@ -4,7 +4,7 @@
 **What happened**: The 2026-08-09 hook-suite arc was declared complete after tester validation — but every DoD ran in temp HOMEs (`HOME=$(mktemp -d)`), so the real `~/.claude` still had the old inline scanner and none of the new hooks. The user had to ask "all we have running already?".
 **Root cause**: the cards' DoDs deliberately used temp HOMEs (correct for testing) but no card — and no arc-close step — owned "run install.sh against the real HOME".
 **What solved it**: `bash install.sh --yes` for real; its built-in verify passed.
-**Rule**: any arc in this repo touching install.sh/hooks/agents ends with a live `bash install.sh` + `verify.sh` run as an explicit arc-close step, and the report must state that new/changed hooks only load at the NEXT session start (current session keeps the old config).
+**Rule**: check first how the machine is installed. In link mode, an edit is live at once, so run `bash install.sh --yes` + `verify.sh` against the real HOME only when a file, a hook entry or a skill is added or removed. In copy mode, run them after each change. The report must state that a new hook entry loads at the NEXT session start.
 
 ## Hook stdin convention: HOOK_STDIN_JSON env var, never sys.stdin in a heredoc (Cost: latent bug shipped in card 1, caught in card 2)
 **What happened**: `hooks/session-scan.sh` and `pre-compact.sh` read hook JSON with `sys.stdin.read()` inside a `python3 <<'PYEOF'` heredoc — the heredoc is the interpreter's stdin, so the piped hook payload was silently never seen (`source`/`trigger` always empty). Card 1's fixtures passed because none asserted on stdin-derived fields.
