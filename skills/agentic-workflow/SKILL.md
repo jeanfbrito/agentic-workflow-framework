@@ -24,10 +24,8 @@ For final-head verification, use [publication evidence](references/publication-e
 Capture the final node and external dependencies before the run. Seal the result only when those identities still match.
 Load only the relevant reference.
 
-When the user asks to stop, pause, or "how much until we can stop": land a
-verified checkpoint first, write `handoffs/<task>.md`, flip `[doing]` to
-`[todo]` (or `[blocked]`). A leftover `[doing]` card gets ACTION REQUIRED.
-Do not mark done unless the card's DoD actually passed.
+When the user asks to stop, pause, or "how much until we can stop", follow
+"Pause / stop" in `references/ledgers.md`.
 
 Complete the requested outcome and focused checks under existing authorization.
 Invoking this skill does not grant additional permissions or require delegation.

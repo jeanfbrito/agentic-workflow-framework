@@ -1,8 +1,8 @@
 # Delegation
 
-Delegate independent work by default when the runtime has subagents. The user
-does not need to ask. Keep work local when delegation adds more coordination
-than useful independent work. Two things still need the user: a multi-agent
+Handle clear, bounded work directly. Delegate independent work when it helps and
+the runtime has subagents; the user does not need to ask. Keep work local when
+delegation adds more coordination than useful independent work. Two things still need the user: a multi-agent
 Workflow, and any action that the session does not already authorize. A
 subagent has the permissions of the session, not more.
 
@@ -32,7 +32,7 @@ risk or request, rather than automatically repeating each card's checks.
 Give the agent a concrete outcome, known paths or graph query, file ownership,
 constraints, focused verification, and an output shape. Scouts need a bounded
 question and a search budget; builders need a verification budget: targeted
-checks while iterating, one full-suite run at the end. Either returns partial
+checks only. The main thread runs the full suite once, after integration. Either returns partial
 findings and the unresolved gap when its budget is exhausted. Avoid dumping
 unrelated conversation history. Copy numbers and names into the brief from a
 printout of the source, not from memory, and name only tools that the role has.
@@ -51,7 +51,7 @@ Constraints: <locks, shared folders, commands that must not run, defaults that s
 Actions: <independent action/status/source/scope records, without inferred permissions>
 Evidence: <manifest path, original scenario IDs, requirements hash, owners and open conflicts>
 Production command: <each check with the exact flags the real run uses>
-Verification budget: <targeted checks while iterating; one full check at the end>
+Verification budget: <targeted checks for the changed code; the full suite only when the DoD names it>
 Time budget: <wall-clock; at the budget, stop and report partial work>
 Report: changed paths; each check as "command -> result line" (the exact
 command beside each PASS); unresolved issues; evidence gaps; proposed ledger

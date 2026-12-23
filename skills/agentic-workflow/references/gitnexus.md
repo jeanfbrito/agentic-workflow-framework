@@ -32,8 +32,9 @@ fills the worktree arguments (see below).
 
 ## Rules
 
-- Run `impact({target: "<symbol>", direction: "upstream"})` before you edit a
-  function, class or method. Report the direct callers, the affected flows and
+- Run `impact({target: "<symbol>", direction: "upstream"})` before you change
+  code that several callers share or a contract that is costly to break. Other
+  edits need no query. Report the direct callers, the affected flows and
   the risk level.
 - Warn the user when `impact` returns `HIGH` or `CRITICAL` risk, before you edit.
 - Treat `risk: UNKNOWN` as unresolved, not as low. The index cannot resolve

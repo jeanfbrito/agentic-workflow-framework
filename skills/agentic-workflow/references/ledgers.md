@@ -124,8 +124,10 @@ owns card and blocker edits. Serialize shared appends or use the installed
 
 ## Standing Orders
 
-`standing.md` holds numbered standing orders, one per line. Add one when the user
-repeats an instruction. Subagent briefs include the file's content.
+A limit or an instruction that the user repeats goes to `.claude/rules/limits.md`,
+one line with the date. Claude Code loads it, and a hook gives it to each subagent.
+`standing.md` is the old place: the session digest still shows an existing file,
+but do not add to it.
 
 ## Decision Log
 

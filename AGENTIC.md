@@ -30,7 +30,8 @@ runtime instructions. This framework adds no permissions.
   File count alone does not justify a planner, subagent or review round. Keep the user's selected model.
 - Delegate through a role, so cost is set once. `builder-fast`, `finder`, `watcher`, `tester`
   and `researcher` run on the cheapest tier. `builder-smart` takes reasoning-heavy work and public prose.
-  `reviewer` and `auditor` run on the top tier. A loop or batch that starts many agents names the role of each.
+  `reviewer` and `auditor` run on the top tier. A loop or batch that starts many agents names the role of each,
+  except when the loop's own skill runs its cycles on the session's model.
 - Run independent agents at the same time. Builders run together only when their write scopes do not overlap.
   A multi-agent `Workflow` needs the user's explicit request or ultracode.
 
@@ -115,7 +116,7 @@ Write rules for a model calmly, with the reason, without capitals or exclamation
 ## Tools
 
 - GitNexus answers indexed structural and impact questions. Run `impact` before you change code that several
-  callers share or a contract that is costly to break. Other edits need no query. Keep its files out of shared
+  callers share or a contract that is costly to break. Other edits need no query, also when a `gitnexus-*` skill asks for one. Keep its files out of shared
   repositories
   ([GitNexus](skills/agentic-workflow/references/gitnexus.md)).
 - Keep personal tools out of shared repositories. Shipped guidance must work without your MCP servers, plugins,
