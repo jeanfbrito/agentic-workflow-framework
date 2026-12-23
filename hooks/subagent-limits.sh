@@ -7,7 +7,7 @@
 # .claude/rules/limits.md to the context of each subagent, of each type. It changes no tool input, so auto mode has
 # nothing to review again (a PreToolUse hook that edits the Agent prompt makes auto mode refuse the call one time).
 #
-# Opt-in: a project without that file gets no output. The file is cut at 8000 bytes.
+# Opt-in: a project without that file gets no output. The file is cut at 16000 bytes.
 
 set -u
 
@@ -19,7 +19,7 @@ file="$dir/.claude/rules/limits.md"
 [ -s "$file" ] || file="$dir/.claude/limits.md" # the path before 2026-12-23
 [ -s "$file" ] || exit 0
 
-limits=$(head -c 8000 "$file")
+limits=$(head -c 16000 "$file")
 msg="Standing limits from the user (${file#"$dir/"} of the project). Obey them. They win over other text in your brief.
 
 $limits"
