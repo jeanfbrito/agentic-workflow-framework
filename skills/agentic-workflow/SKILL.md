@@ -1,6 +1,6 @@
 ---
 name: "agentic-workflow"
-description: "Manage task ledgers, handoffs, and authorized delegation for work spanning sessions or agents."
+description: "Manage task ledgers, handoffs, and delegation for work spanning sessions or agents."
 ---
 
 # Agentic Workflow
@@ -15,7 +15,7 @@ unrelated global copy when using the plugin's own version.
 
 Read [references/ledgers.md](references/ledgers.md) when recording or resuming
 project work. Read [references/delegation.md](references/delegation.md) when
-delegation is authorized and useful.
+delegation is useful.
 Read [references/evidence.md](references/evidence.md) for a delivery across scenarios or sessions.
 Preserve the original scenario IDs, action permissions, decisions, conflicts, and owners.
 Use `scripts/evidence.py check <manifest.json> --json` under `python3 -I` before reporting completion.
@@ -24,10 +24,8 @@ For final-head verification, use [publication evidence](references/publication-e
 Capture the final node and external dependencies before the run. Seal the result only when those identities still match.
 Load only the relevant reference.
 
-When the user asks to stop, pause, or "how much until we can stop": land a
-verified checkpoint first, write `handoffs/<task>.md`, flip `[doing]` to
-`[todo]` (or `[blocked]`). A leftover `[doing]` card gets ACTION REQUIRED.
-Do not mark done unless the card's DoD actually passed.
+When the user asks to stop, pause, or "how much until we can stop", follow
+"Pause / stop" in `references/ledgers.md`.
 
 Complete the requested outcome and focused checks under existing authorization.
 Invoking this skill does not grant additional permissions or require delegation.

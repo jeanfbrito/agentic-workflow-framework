@@ -111,6 +111,10 @@ rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0
 rm -f "$CLAUDE_DIR/hooks/orchestrator.sh" "$CLAUDE_DIR/agents/builder-trivial.md" # removed after 0.7.0
 # Saved Python path (Windows only; see hooks/agentic-python.sh).
 remove_file "$CLAUDE_DIR/.agentic-python"
+# Removed after 0.9.0, so the loop over skills/*/ below does not find it.
+if grep -qx personal-engineering-rules "$CLAUDE_DIR/skills/.agentic-framework-skills" 2>/dev/null; then
+  rm -rf "$CLAUDE_DIR/skills/personal-engineering-rules"
+fi
 # The skill review's personal config (agentic-config.json) and history
 # (agentic-state/) stay, so a reinstall keeps them.
 remove_file "$CLAUDE_DIR/skills/.agentic-framework-skills"

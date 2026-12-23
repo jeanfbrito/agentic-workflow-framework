@@ -71,27 +71,9 @@ When the user asks to stop, pause, hand off, or "how much until we can stop":
 
 ## Handoffs and Findings
 
-When work will continue in another session, write `handoffs/<task-name>.md`:
-
-```markdown
-# <task>
-
-## Status
-<completed work and relevant decisions>
-Verified: <live|test|type-check|UNVERIFIED> @ <short-sha>
-
-## Next
-- [ ] <next action>
-
-## Open questions
-<questions or None>
-
-## Unpushed work
-<each local branch with no remote copy, its worktree, and the backup path, or None>
-
-## Files touched
-- <path>
-```
+When work will continue in another session, write `handoffs/<task-name>.md` with
+`/handoff`. The template is in that command file (`commands/handoff.md` of this
+installation).
 
 `findings.md` holds temporary evidence other work needs. Preserve useful findings
 in the matching handoff before cleanup; do not erase another active task's notes.
@@ -142,8 +124,10 @@ owns card and blocker edits. Serialize shared appends or use the installed
 
 ## Standing Orders
 
-`standing.md` holds numbered standing orders, one per line. Add one when the user
-repeats an instruction. Subagent briefs include the file's content.
+A limit or an instruction that the user repeats goes to `.claude/rules/limits.md`,
+one line with the date. Claude Code loads it, and a hook gives it to each subagent.
+`standing.md` is the old place: the session digest still shows an existing file,
+but do not add to it.
 
 ## Decision Log
 
