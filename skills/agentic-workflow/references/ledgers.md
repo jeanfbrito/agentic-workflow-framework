@@ -71,27 +71,9 @@ When the user asks to stop, pause, hand off, or "how much until we can stop":
 
 ## Handoffs and Findings
 
-When work will continue in another session, write `handoffs/<task-name>.md`:
-
-```markdown
-# <task>
-
-## Status
-<completed work and relevant decisions>
-Verified: <live|test|type-check|UNVERIFIED> @ <short-sha>
-
-## Next
-- [ ] <next action>
-
-## Open questions
-<questions or None>
-
-## Unpushed work
-<each local branch with no remote copy, its worktree, and the backup path, or None>
-
-## Files touched
-- <path>
-```
+When work will continue in another session, write `handoffs/<task-name>.md` with
+`/handoff`. The template is in that command file (`commands/handoff.md` of this
+installation).
 
 `findings.md` holds temporary evidence other work needs. Preserve useful findings
 in the matching handoff before cleanup; do not erase another active task's notes.
