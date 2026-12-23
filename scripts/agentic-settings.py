@@ -27,7 +27,6 @@ HOOKS = [
     ("SessionStart", "startup|resume", "skill-review-nudge.sh", 10),
     ("PreCompact", "", "pre-compact.sh", None),
     ("Stop", "", "stop-ledger-audit.sh", None),
-    ("UserPromptSubmit", "", "orchestrator.sh", None),
     ("UserPromptSubmit", "", "limit-phrase-advisor.sh", 5),
     ("SubagentStart", "", "subagent-limits.sh", 5),
     ("PostToolUse", "Bash", "test-run-advisor.sh", 5),
@@ -42,7 +41,7 @@ HOOKS = [
 ]
 # Commands that older installs registered. They are removed, never added.
 PLUGIN = "agentic-workflow-framework"
-LEGACY_PATHS = ["hooks/push-run-advisor.sh", "skills/harness-leak-review/scripts/harness_leaks.py"]
+LEGACY_PATHS = ["hooks/push-run-advisor.sh", "hooks/orchestrator.sh", "skills/harness-leak-review/scripts/harness_leaks.py"]
 LEGACY_TEXT = ["agentic: armed"]  # the inline SessionStart digest from before session-scan.sh
 
 GLOBS = [

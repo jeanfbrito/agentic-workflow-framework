@@ -109,44 +109,6 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Check 5 -- orchestrator hook short-prompt bypass + work-verb trigger
-# ---------------------------------------------------------------------------
-
-SHORT_OUT=$(echo '{"prompt":"hi"}' | bash "$CLAUDE_DIR/hooks/orchestrator.sh" 2>/dev/null)
-if [ -z "$SHORT_OUT" ]; then
-  check "orchestrator hook: short prompt produces no output" "$PASS"
-else
-  check "orchestrator hook: short prompt produces no output" "$FAIL"
-fi
-
-LONG_OUT=$(echo '{"prompt":"please refactor the auth middleware and add retry logic"}' | bash "$CLAUDE_DIR/hooks/orchestrator.sh" 2>/dev/null)
-if echo "$LONG_OUT" | grep -q '^orchestrator:'; then
-  check "orchestrator hook: work-verb prompt produces 'orchestrator:' output" "$PASS"
-else
-  check "orchestrator hook: work-verb prompt produces 'orchestrator:' output" "$FAIL"
-fi
-
-# Without jq the hook must take the prompt from the event JSON. The full JSON
-# is not a fallback: it holds `cwd`, and a folder named "build" once made each
-# prompt look like work. Here `command -v jq` reports "not found".
-orchestrator_without_jq() {
-  (
-    # The hook calls this function: bash exports it to the child process.
-    # shellcheck disable=SC2317,SC2329
-    command() { [ "${2:-}" = jq ] && return 1; builtin command "$@"; }
-    export -f command
-    bash "$SCRIPT_DIR/hooks/orchestrator.sh" 2>/dev/null
-  )
-}
-NOJQ_CHAT=$(printf '%s\n' '{"session_id":"s","cwd":"/home/me/build/app","prompt":"what do you think about this idea overall?"}' | orchestrator_without_jq)
-NOJQ_WORK=$(printf '%s\n' '{"cwd":"/x","prompt":"ok \"then\"\nfix the retry logic in the client"}' | orchestrator_without_jq)
-if [ -z "$NOJQ_CHAT" ] && echo "$NOJQ_WORK" | grep -q '^orchestrator:'; then
-  check "orchestrator hook without jq: reads the prompt, not the paths in the event JSON" "$PASS"
-else
-  check "orchestrator hook without jq: reads the prompt, not the paths in the event JSON" "$FAIL"
-fi
-
-# ---------------------------------------------------------------------------
 # Check 5b -- test-run advisor: fires after a slow foreground test or type-check
 # run, skips fast runs, background runs, subagents and other commands. The first case is the
 # real command that ran three times in one session, once per cherry-pick batch.

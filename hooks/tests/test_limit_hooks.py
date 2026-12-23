@@ -35,8 +35,10 @@ class HookTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
 
-    def limits(self, text="- Do not re-export a gun (2026-12-12).\n"):
-        (self.project / ".claude" / "limits.md").write_text("# Limits\n\n" + text, encoding="utf-8")
+    def limits(self, text="- Do not re-export a gun (2026-12-12).\n", path="rules/limits.md"):
+        file = self.project / ".claude" / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("# Limits\n\n" + text, encoding="utf-8")
 
 
 class SubagentLimitsTest(HookTest):
@@ -50,6 +52,12 @@ class SubagentLimitsTest(HookTest):
         out = self.run_hook("subagent-limits.sh", self.PAYLOAD)
         self.assertEqual(out["hookEventName"], "SubagentStart")
         self.assertIn("Do not re-export a gun (2026-12-12).", out["additionalContext"])
+        self.assertIn("(.claude/rules/limits.md of the project)", out["additionalContext"])
+
+    def test_the_old_path_still_works(self):
+        self.limits(path="limits.md")
+        out = self.run_hook("subagent-limits.sh", self.PAYLOAD)
+        self.assertIn("(.claude/limits.md of the project)", out["additionalContext"])
 
 
 class LimitPhraseTest(HookTest):
@@ -66,7 +74,7 @@ class LimitPhraseTest(HookTest):
                      "deixa o menu de fora", "para de criar tickets", "nunca apaga os logs"):
             out = self.advice(text)
             self.assertIsNotNone(out, text)
-            self.assertIn(".claude/limits.md", out["additionalContext"])
+            self.assertIn(".claude/rules/limits.md", out["additionalContext"])
 
     def test_other_messages_and_harness_text_get_nothing(self):
         self.limits()

@@ -84,7 +84,7 @@ Apply only the approved items:
   link, not its target.
 - **promote**: move the folder into the proven-skills repo. Link it back into
   `~/.claude/skills/<name>`. Follow that repo's own rules for a new skill
-  (README entry, install line). Do not commit unless the user asks.
+  (README entry, install line).
 - **merge** and **move**: treat each one as its own small task. Show the
   plan first.
 

@@ -27,6 +27,6 @@ stamp="$state_dir/$session.role"
 [ -f "$stamp" ] && exit 0
 : >"$stamp"
 
-msg="role: this subagent has no role and no model, so it runs on the model of the session. Let it continue. For the next ones, use the role that fits: finder (locate code), watcher (logs and long jobs), researcher (docs), tester (checks), builder-fast or builder-trivial (clear edits), builder-smart (hard edits), reviewer (audit or review a diff). Keep general-purpose when the user, a skill or a command asks for it, or when the work needs a tool that no role has."
+msg="role: this subagent has no role and no model, so it runs on the model of the session. Let it continue. For the next ones, use the role that fits: finder (locate code), watcher (logs and long jobs), researcher (docs), tester (checks), builder-fast (clear edits), builder-smart (hard edits), reviewer (audit or review a diff). Keep general-purpose when the user, a skill or a command asks for it, or when the work needs a tool that no role has."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $m}}'
 exit 0

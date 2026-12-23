@@ -55,12 +55,12 @@ lint rule whose error names the right fix.
 
 ## Review Feedback
 
-Treat bot and agent comments as hypotheses to check against the code and request.
+Check a comment against the code and the request before you act on it.
 Before changing an invariant, schema, or contract, inspect the affected callers
 and consumers. Do not apply a suggestion solely because a reviewer made it.
 
-Fix every valid finding on the branch before merging, including a pre-existing
-issue the change makes likelier to surface, with bot threads resolved and the
+Valid findings to fix before the merge include a pre-existing
+issue the change makes likelier to surface. Resolve the bot threads and keep the
 PR body current. Deferring a finding to a follow-up is the user's call, asked
 before the merge.
 
@@ -79,6 +79,5 @@ check and its practical limit without implying that untested behavior passed.
 
 ## Authorization
 
-Do not commit, push, or open a PR without a user request authorizing that action.
 Preserve authorization already given in the session. Change durable memory only
 when explicitly requested; an observed lesson is not permission to save it.

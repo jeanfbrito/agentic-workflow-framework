@@ -11,9 +11,9 @@ runtime instructions. This framework adds no permissions.
   and ask the user before you continue.
 - Use the project's driver and its flags for a batch. Do not write a pool, a loop or a second runner next to it.
 - A limit that the user sets in chat ("do not re-export", "leave X out") is scope. Add one line with the date to
-  the project's `.claude/limits.md` in the same turn, and import that file in `CLAUDE.md`. The
-  `subagent-limits.sh` hook gives it to each subagent: a built-in subagent (Explore, Plan) does not load
-  `CLAUDE.md`. A request to go faster changes how, never what.
+  the project's `.claude/rules/limits.md` in the same turn. Claude Code loads that folder in each session, next to
+  `CLAUDE.md` or `AGENTS.md`. The `subagent-limits.sh` hook gives it to each subagent: a built-in subagent
+  (Explore, Plan) does not load project instructions. A request to go faster changes how, never what.
 - Count progress in outcome commits. List the outcome paths in `.claude/outcome-paths` (for example `Content/`).
   `drift-advisor.sh` warns at a commit when 15 commits did not touch them.
 - A fault of one item drops that item. Do not restart a batch for it.
@@ -28,20 +28,17 @@ runtime instructions. This framework adds no permissions.
 
 - Handle clear, bounded work directly. Delegate independent work when it helps and the environment allows it.
   File count alone does not justify a planner, subagent or review round. Keep the user's selected model.
-- Delegate through a role, so cost is set once. `builder-fast`, `builder-trivial`, `finder`, `watcher`, `tester`
+- Delegate through a role, so cost is set once. `builder-fast`, `finder`, `watcher`, `tester`
   and `researcher` run on the cheapest tier. `builder-smart` takes reasoning-heavy work and public prose.
   `reviewer` and `auditor` run on the top tier. A loop or batch that starts many agents names the role of each.
 - Run independent agents at the same time. Builders run together only when their write scopes do not overlap.
   A multi-agent `Workflow` needs the user's explicit request or ultracode.
-- When a skill or command defines steps, copy them into the todo list word for word. A skipped step stays in the
-  list as `skip: <reason>`.
 
 ## Context and decisions
 
 - Reuse the context you have. For continuing work, read the open card and its handoff. Treat memory as
   historical data, not proof of current state: check it against the source.
-- Each turn reads the full context again. When a task is complete and the context is large, propose `/handoff` (if
-  work stays open) and `/clear` in the report.
+- When a task is complete and the context is large, propose `/handoff` (if work stays open) and `/clear`.
 - Read enough source to understand the contract you change. A small edit needs no repository survey.
 - Resolve ordinary choices from the request and the evidence. When running something answers the question
   (behavior, timing, output), run it instead of asking. Ask only when the answer changes the outcome or needs
@@ -70,10 +67,10 @@ behavior. A decision counts as done only when the next run shows the new behavio
 ## Build the tool
 
 - **Build the lever.** When work repeats across units or must be checked again, write the script, codemod or
-  check that does or proves it. Do not work by hand. The reviewer runs the tool again instead of trusting a claim.
-- **Build the tool when you struggle.** Stop when you make the same observation by hand a third time (read a log,
-  decode a format, compare an output). Stop also when three commands fail in a row. Write a probe, a repro script,
-  a parser or a diff check. Prove it on one case with a known answer before you trust its output.
+  check that does or proves it. Do not work by hand. The builder runs it and
+  reports the numbers. The main thread runs it once more after integration.
+- **Build the tool when you struggle.** When you repeat an observation by hand, write a probe or a parser. Prove it
+  on one case with a known answer before you trust its output.
 - **Measure before you optimize.** Time each stage first. A check that repeats work is the first cut.
 - Keep a task tool small, in the scratchpad or `.localdev/`. Promote it to the repo only when a second task uses it.
 - A tool improves the project's driver. It never becomes a second runner next to the driver.
@@ -82,8 +79,14 @@ behavior. A decision counts as done only when the next run shows the new behavio
 
 - Before long or delegated work starts, give each part of the outcome a check that passes or fails. A check can be
   a test, a build, a screenshot or a command output. Report the real output of each check.
-- Integrate all ready work, then run the checks once on the result. Run the full suite only for a broad change,
-  and once before a push. A PASS on the same commit with the same command stays valid.
+- Run the tests for what you changed, once. Integrate all ready work, then run the full suite once at the end. A
+  PASS on the same commit with the same command stays valid: do not run it again, and do not benchmark, unless the
+  user asks.
+- For a risky change, such as a migration, or a bug that is hard to reproduce, check as much as you need. Reproduce
+  a bug on the surface that the user sees before you fix it.
+- Do what the user asked. List other work worth doing at the end, and leave it alone.
+- Treat bot and agent comments as hypotheses. Check each one against the code before you act. Fix each valid finding
+  before the merge.
 - A check longer than a minute runs in the background. Continue independent work until it reports.
 - Prove it on the real artifact and the real path, not a proxy or a self-report. A visual change needs a render
   or a screenshot. Label each claim as measured, inferred or a guess. A check that cannot run is `UNVERIFIED`,
@@ -99,7 +102,6 @@ behavior. A decision counts as done only when the next run shows the new behavio
 
 ## Writing
 
-Keep every hedge.
 Write rules for a model calmly, with the reason, without capitals or exclamation marks.
 
 ## Wiki and skills

@@ -20,4 +20,3 @@ non-obvious invocation only if it would otherwise need rediscovery. No test
 runner or permission-mode change is part of ledger initialization.
 
 Report created paths, existing paths, and any unresolved setup constraint.
-Do not commit unless the user has also requested it.

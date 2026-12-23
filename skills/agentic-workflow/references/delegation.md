@@ -12,9 +12,8 @@ conversation's selected model. Read a role prompt only when using that role.
 | Role | Useful for |
 | --- | --- |
 | planner | Material architectural ambiguity or risky design decisions; returns a brief, without coding or delegation. |
-| builder-fast | Clear, scoped implementation and its focused proof. Independent briefs run in parallel. |
+| builder-fast | Clear, scoped implementation and its focused proof, or a fully specified repetitive transformation. Independent briefs run in parallel. |
 | builder-smart | A failed builder-fast attempt, reasoning-intensive algorithms and concurrency, or prose for a public repo. |
-| builder-trivial | A fully specified repetitive transformation. |
 | finder | Bounded, read-only code location and call-chain questions. |
 | researcher | Primary-source API, library, CLI, and platform research. |
 | reviewer | Independent judgment on a risky diff. |

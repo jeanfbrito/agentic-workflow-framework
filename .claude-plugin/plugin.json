@@ -1,7 +1,7 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.8.1",
-  "description": "Multi-agent orchestration conventions: orchestrator mode, 10 subagent roles, slash commands, hooks.",
+  "version": "0.9.0",
+  "description": "Multi-agent orchestration conventions: operating mode, 9 subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",
     "url": "https://github.com/jeanfbrito"
@@ -72,12 +72,6 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/orchestrator.sh\"",
-            "timeout": 5,
-            "statusMessage": "Orchestrator check..."
-          },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/limit-phrase-advisor.sh\"",

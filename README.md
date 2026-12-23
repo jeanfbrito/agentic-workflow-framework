@@ -21,7 +21,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 ## What this installs
 
 - **1 entry document** (`~/.claude/AGENTIC.md`) -- shared guidance imported via `CLAUDE.md`, with conditional references packaged inside the workflow skill.
-- **10 subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, builder-trivial, finder, researcher, tester, watcher
+- **9 subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
 - **6 slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`, `/blocker`, `/known-issue`, `/qq`
 - **The hook scripts** of `hooks/`, in `~/.claude/hooks/`, and **one `settings.json` hook entry** for each row of this table. The list of entries is `HOOKS` in `scripts/agentic-settings.py`.
 
@@ -31,9 +31,8 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | SessionStart | `skill-review-nudge.sh` | Starts the weekly skill measurement and points to a new report |
   | PreCompact | `pre-compact.sh` | Saves a snapshot of the in-flight cards |
   | Stop | `stop-ledger-audit.sh` | Audits ledger hygiene. Each warning shows one time per session |
-  | UserPromptSubmit | `orchestrator.sh` | Reinforces the operating mode on a work prompt |
-  | UserPromptSubmit | `limit-phrase-advisor.sh` | Advises to save a limit that the user sets in chat to `.claude/limits.md` (opt-in: the file exists) |
-  | SubagentStart | `subagent-limits.sh` | Adds `.claude/limits.md` to the context of each subagent, of each type (opt-in: the file exists) |
+  | UserPromptSubmit | `limit-phrase-advisor.sh` | Advises to save a limit that the user sets in chat to `.claude/rules/limits.md` (opt-in: the file exists) |
+  | SubagentStart | `subagent-limits.sh` | Adds `.claude/rules/limits.md` to the context of each subagent, of each type (opt-in: the file exists) |
   | PostToolUse, PostToolUseFailure (Bash) | `test-run-advisor.sh` | Advises a background run after a foreground test or type-check run of 60 s or more |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
   | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
@@ -114,7 +113,7 @@ The plugin sandbox cannot edit `~/.claude/CLAUDE.md` or `settings.json`, so the 
 - **Always-on conventions**: a SessionStart hook injects `AGENTIC.md` into every session's context (it no-ops when the shell installer's `@AGENTIC.md` import is present, so nothing loads twice). The file arrives in parts, because Claude Code replaces a hook output over 10,000 characters with a short preview.
 - **Permissions**: a PreToolUse hook auto-allows Write/Edit on `.localdev/workflow/**` and `docs/KNOWN_ISSUES.md` of the current project, mirroring the permission globs `install.sh` grants. Symlinks are resolved first. All other paths follow the normal permission flow.
 
-Both paths land on the same conventions but wire them up differently: the plugin path relies on its own hooks (context injection, orchestrator reinforcement, permission auto-allow) since it cannot touch `~/.claude/CLAUDE.md` or `settings.json`; the shell path instead writes the `@AGENTIC.md` import into `CLAUDE.md` and the permission globs directly into `settings.json`. Same end behavior via different mechanisms.
+Both paths land on the same conventions but wire them up differently: the plugin path relies on its own hooks (context injection, permission auto-allow) since it cannot touch `~/.claude/CLAUDE.md` or `settings.json`; the shell path instead writes the `@AGENTIC.md` import into `CLAUDE.md` and the permission globs directly into `settings.json`. Same end behavior via different mechanisms.
 
 Use one install path, not both. The plugin runs its hooks from its own folder, so with both installs each hook runs two times. The shell installer prints a warning when the plugin is installed and enabled.
 
@@ -209,7 +208,7 @@ main conversation's selected model or require delegation.
 - **Inherit** (rides the session model) -- Planner: the general. It plans and does not fight, on the model the session already runs.
 - **Fable** (strongest model) -- Auditor: the outside expert. The orchestrator calls it only after two failed approaches, so a stronger model diagnoses what the lower tier missed.
 - **Opus** -- Reviewer and builder-smart: the officers. The Reviewer is the quality gate on risky diffs. builder-smart implements by exception: after a failed builder-fast attempt, for strategy-grade reasoning, or for prose that goes to a public repo.
-- **Haiku** (fast model, effort high for builder-fast) -- builder-fast, builder-trivial, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel.
+- **Haiku** (fast model, effort high for builder-fast) -- builder-fast, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel.
 - **Sonnet** -- no role. In the 2026-10 A/B below, Haiku and Opus did better than Sonnet in this framework.
 
 Why these tiers (prices as of 2026-10): subagent spend is mostly cached input,
@@ -296,9 +295,8 @@ dispatch agents or authorize production changes.
 ## Troubleshooting
 
 - **Slash commands not appearing**: Ensure `~/.claude/commands/` exists and contains the `.md` files. Re-run `./install.sh --yes` if in doubt.
-- **Orchestrator hook not firing**: Run `./verify.sh`. It names each hook entry that `settings.json` does not have. Run `./install.sh` again to put the entries back.
+- **A hook does not fire**: Run `./verify.sh`. It names each hook entry that `settings.json` does not have. Run `./install.sh` again to put the entries back.
 - **Verify the full installation**: `./verify.sh` from the repo root runs all checks (files, hooks, skills, permission globs, repo structure) and prints `[x]` / `[ ]` per item. Exit code 0 means everything is healthy.
-- **Hook fires but produces no output on short prompts**: That is expected behavior -- the orchestrator hook is a no-op for prompts under the word threshold.
 - **Windows: "Python 3.8 or later is required"**: Only the Microsoft Store alias was found. Install Python (`winget install Python.Python.3.12`), open a new Git Bash, and run `./install.sh` again. To pick an interpreter, run `AGENTIC_PYTHON=/c/Python312/python.exe ./install.sh`.
 - **Windows: hooks use an old Python after you upgrade it**: Delete `~/.claude/.agentic-python`. The next hook run finds the new interpreter.
 - **Windows: `$'\r': command not found`**: The checkout has CRLF line endings, usually from a clone made before `.gitattributes` existed. Run `git rm -r --cached . && git reset --hard` in the repo (this discards uncommitted changes), then `./install.sh` again.
