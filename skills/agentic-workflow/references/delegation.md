@@ -1,8 +1,10 @@
-# Authorized Delegation
+# Delegation
 
-Use subagents only within the active environment's authorization. A skill,
-task tier, or number of files does not grant permission. Keep work local when
-delegation adds more coordination than useful independent work.
+Delegate independent work by default when the runtime has subagents. The user
+does not need to ask. Keep work local when delegation adds more coordination
+than useful independent work. Two things still need the user: a multi-agent
+Workflow, and any action that the session does not already authorize. A
+subagent has the permissions of the session, not more.
 
 ## Choosing a Role
 
@@ -32,7 +34,10 @@ constraints, focused verification, and an output shape. Scouts need a bounded
 question and a search budget; builders need a verification budget: targeted
 checks while iterating, one full-suite run at the end. Either returns partial
 findings and the unresolved gap when its budget is exhausted. Avoid dumping
-unrelated conversation history.
+unrelated conversation history. Copy numbers and names into the brief from a
+printout of the source, not from memory, and name only tools that the role has.
+An agent in its own worktree starts from the default branch: when the work
+builds on another branch, give the commit and tell the agent to move to it first.
 
 A brief carries these fields. Copy the block and fill it.
 
@@ -84,8 +89,7 @@ Copy the untracked files that the tests need (local machine settings) into the n
 
 ## Dispatch and Continuation
 
-Dispatch independent subagent work at the same time by default. The user does
-not need to ask. Read-only scouts (finder, researcher) can always run together.
+Dispatch independent subagent work at the same time. Read-only scouts (finder, researcher) can always run together.
 Testers and watchers run together when their commands do not share ports,
 build output, or other state. Builders run together when their write scopes do
 not overlap. A split job finishes sooner on cheap workers, although each worker
@@ -122,7 +126,7 @@ not proof of the current cause. Never install blanket permissions to bypass a
 stall. Keep work foreground/local if approvals cannot surface in the background.
 
 After two failed approaches, diagnose before another implementation. Use an
-auditor when useful and authorized. Escalate model capability only when the
+auditor when useful. Escalate model capability only when the
 evidence points to it as the constraint.
 
 In auto mode, the classifier reviews a tool call as the model wrote it. When a
@@ -185,9 +189,12 @@ to end, or run it in a worktree.
 Match the waiting mechanism to the length of the wait. A watcher suits a job that
 finishes within the attention it can hold; on a multi-minute remote wait such as
 CI it tends to return early while reporting that it is still monitoring. Run
-those from the main thread as a backgrounded command that exits on completion —
-`gh run watch <id> --exit-status` for a GitHub Actions run — and let the exit
-notification arrive.
+those from the main thread as a backgrounded command that exits on completion or
+at a deadline, and let the exit notification arrive. Do not use `gh run watch` or
+`gh pr checks --watch` there without a limit: they wait forever on a hung job.
+Poll `gh run view <id> --json status,jobs`, and exit also when one job runs for
+more than twice its normal time. Measure from its `startedAt`, so that time in
+the runner queue does not count.
 
 For larger fan-outs, make dependencies and result formats explicit. Use a
 Workflow tool only if it exists and its use is authorized: the user asked for
@@ -197,8 +204,7 @@ opt-in.
 Return changed paths, checks and outcomes, unresolved issues, and evidence gaps.
 Quote the exact command beside each PASS line. A PASS from a simpler
 configuration (a default flag, a smaller map, a stub) is not the result. The
-main thread reruns each check with the production flags before it merges. It
-skips the rerun when the worker ran the same command on the same commit. It
-integrates every ready branch first and reruns one time for the batch. Then
-it integrates the result, completes the remaining requested work, and closes
-the task once its completion criteria are met.
+main thread integrates every ready branch, then runs the checks one time for the
+batch, with the production flags. A PASS of the same command on the same commit
+needs no rerun. Then it completes the remaining requested work and closes the
+task once its completion criteria are met.

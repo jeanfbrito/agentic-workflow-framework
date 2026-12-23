@@ -1,6 +1,6 @@
 ---
 name: "agentic-workflow"
-description: "Manage task ledgers, handoffs, and authorized delegation for work spanning sessions or agents."
+description: "Manage task ledgers, handoffs, and delegation for work spanning sessions or agents."
 ---
 
 # Agentic Workflow
@@ -15,7 +15,7 @@ unrelated global copy when using the plugin's own version.
 
 Read [references/ledgers.md](references/ledgers.md) when recording or resuming
 project work. Read [references/delegation.md](references/delegation.md) when
-delegation is authorized and useful.
+delegation is useful.
 Read [references/evidence.md](references/evidence.md) for a delivery across scenarios or sessions.
 Preserve the original scenario IDs, action permissions, decisions, conflicts, and owners.
 Use `scripts/evidence.py check <manifest.json> --json` under `python3 -I` before reporting completion.

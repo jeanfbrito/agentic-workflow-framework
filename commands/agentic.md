@@ -19,11 +19,11 @@ absent, use `/init-agentic`; a small edit does not need initialization.
 Resolve ordinary choices within the user's request and existing authorization.
 Ask only for material missing decisions or additional authorization; continue
 independent work while waiting. Neither this command nor a tier flag grants
-permission for delegation or external actions.
+permission for external actions.
 
 Implement, run the focused checks, and fix failures caused by the requested
 change. When running or inspecting the result is part of the request, complete
-that work before returning. Delegate only when authorized and useful, following
+that work before returning. Delegate independent work when it helps, following
 the delegation reference linked from `AGENTIC.md`.
 
 Close on the requested outcome and its evidence. Move a completed card to
