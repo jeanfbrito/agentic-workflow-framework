@@ -142,7 +142,7 @@ def framework_skill_names():
     try:
         return {line.strip() for line in FRAMEWORK_MANIFEST.read_text(encoding="utf-8").splitlines() if line.strip()}
     except OSError:
-        return {"agentic-workflow", "personal-engineering-rules", "skill-review",
+        return {"agentic-workflow", "harness-leak-review", "skill-review",
                 "agentic", "blocker", "handoff", "init-agentic", "known-issue", "qq"}
 
 

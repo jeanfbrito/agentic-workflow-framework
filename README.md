@@ -44,7 +44,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 
 - **1 utility script** (`~/.claude/hooks/ledger-append.sh`) -- lock-guarded `done.md`/`findings.md` appends and `decisions.tsv` rows. It is installed alongside the hooks but not wired to a hook event itself. The shared library `agentic-python.sh` and the two plugin-only hooks (`inject-agentic-context.sh`, `allow-workflow-paths.sh`) are installed the same way, and `settings.json` does not run them.
 - **1 `CLAUDE.md` import line** -- `@AGENTIC.md` so the spec loads globally in every Claude Code session
-- **The skills of `skills/`** in `~/.claude/skills/`: agentic-workflow, harness-leak-review, personal-engineering-rules, and skill-review. The `commit-msg` hook of this repository uses the companion `asd-ste100` skill from [jeanfbrito/agent-skills](https://github.com/jeanfbrito/agent-skills) (`npx skills add jeanfbrito/agent-skills -s asd-ste100 -g`)
+- **The skills of `skills/`** in `~/.claude/skills/`: agentic-workflow, harness-leak-review, and skill-review. The `commit-msg` hook of this repository uses the companion `asd-ste100` skill from [jeanfbrito/agent-skills](https://github.com/jeanfbrito/agent-skills) (`npx skills add jeanfbrito/agent-skills -s asd-ste100 -g`)
 - **3 permission globs** in `~/.claude/settings.json`: `Edit(...)` for `.localdev/workflow/**`, `.localdev/workflow/handoffs/**`, and `docs/KNOWN_ISSUES.md`. An `Edit` rule covers every file-editing tool
 
 ---
