@@ -5,8 +5,9 @@ description: Initialize project task ledgers and known-issue records while prese
 Initialize working state in the current project. Reuse the ledger formats linked
 from `AGENTIC.md`; preserve existing non-empty files.
 
-Create missing `.localdev/workflow/handoffs/`, `todo.md`, `done.md`,
-`blockers.md`, and `findings.md` with their corresponding headings. Create
+Create missing `.localdev/workflow/handoffs/`, `todo.md`,
+`blockers.md`, and `findings.md` with their corresponding headings. In a project with
+no git remote, create `done.md` too. Create
 `docs/KNOWN_ISSUES.md` with a heading and an entry-format comment covering status,
 workaround, affected files, and reference.
 

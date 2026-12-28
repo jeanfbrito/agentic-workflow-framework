@@ -452,6 +452,18 @@ else
   check "stop-ledger-audit.sh positive fixture: stdout is valid JSON" "$FAIL"
 fi
 
+# With a git remote, the merged PRs are the record: the same session gets no done.md warning.
+TMPDIR_GR=$(mktemp -d)
+cp -R "$TMPDIR_SA/.localdev" "$TMPDIR_GR/" && rm -f "$TMPDIR_GR/.localdev/workflow/_audit-pending.md" "$TMPDIR_GR/.localdev/workflow/.audit-nag-state.json"
+git -C "$TMPDIR_GR" init -q && git -C "$TMPDIR_GR" remote add origin https://example.invalid/r.git
+GR_OUT=$(cd "$TMPDIR_GR" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+if echo "$GR_OUT" | grep -q 'left \[doing\]' && ! echo "$GR_OUT" | grep -q 'done.md'; then
+  check "stop-ledger-audit.sh: a project with a git remote gets no done.md warning" "$PASS"
+else
+  check "stop-ledger-audit.sh: a project with a git remote gets no done.md warning" "$FAIL"
+fi
+rm -rf "$TMPDIR_GR"
+
 # The same session stops again: it has the warnings already, so the same turn
 # gets nothing, and the pending file stays for the next session.
 STOP_OUT2=$(cd "$TMPDIR_SA" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)

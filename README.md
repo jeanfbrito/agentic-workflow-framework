@@ -22,7 +22,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 
 - **1 entry document** (`~/.claude/AGENTIC.md`) -- shared guidance imported via `CLAUDE.md`, with conditional references packaged inside the workflow skill.
 - **9 subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
-- **6 slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`, `/blocker`, `/known-issue`, `/qq`
+- **3 slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`
 - **The hook scripts** of `hooks/`, in `~/.claude/hooks/`, and **one `settings.json` hook entry** for each row of this table. The list of entries is `HOOKS` in `scripts/agentic-settings.py`.
 
   | Event | Hook | What it does |
@@ -36,7 +36,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | PostToolUse, PostToolUseFailure (Bash) | `test-run-advisor.sh` | Advises a background run after a foreground test or type-check run of 60 s or more |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
   | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
-  | PostToolUse (Bash) | `context-advisor.sh` | After a commit or a completion entry, advises a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |
+  | PostToolUse (Bash) | `context-advisor.sh` | After a commit, a PR merge or a completion entry, asks for a handoff and a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |
   | PreToolUse (Agent) | `role-advisor.sh` | Names the roles one time per session, when a subagent has no role and no model |
   | PreToolUse (GitNexus tools) | `gitnexus-scope.cjs` | Scopes GitNexus calls to the current checkout |
   | PreToolUse (Edit, Write, MultiEdit, Bash) | `harness-leak-advisor.sh` | Flags a personal tool that a shared repository names |
@@ -248,7 +248,7 @@ project-root/
 ├── .localdev/                      # add to .gitignore (not auto-ignored)
 │   └── workflow/
 │       ├── todo.md                 # open tasks + done criteria
-│       ├── done.md                 # append-only completion evidence
+│       ├── done.md                 # completed work, in a project with no git remote
 │       ├── blockers.md             # unresolved ambiguity (halts work)
 │       ├── findings.md             # ephemeral intra-session discoveries
 │       └── handoffs/
@@ -266,9 +266,6 @@ project-root/
 | `/agentic <task> [--tier=trivial\|medium\|full]` | Front door for any non-trivial task. Tier is inferred automatically. |
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
-| `/blocker <summary>` | Log an unresolved blocker in canonical format and halt. |
-| `/known-issue <summary>` | Append a persistent platform constraint to `docs/KNOWN_ISSUES.md`. |
-| `/qq <question>` | Quick side question answered by a fast/cheap model (haiku) in one turn with full conversation context — repeat `/qq` to continue the side thread; session model untouched. |
 
 ---
 

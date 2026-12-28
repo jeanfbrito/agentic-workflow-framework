@@ -2,10 +2,11 @@
 # context-advisor.sh -- PostToolUse hook on Bash: at a safe stop point, say when the session context is large.
 #
 # Each turn reads the full context again. In 60 days of transcripts (2026-12-12), the main sessions were 75% of the
-# estimated cost, with 218K tokens for an average turn. Only the user can start a fresh session, so the advice asks
-# the agent to propose it in its report (AGENTIC.md § Context and decisions).
+# estimated cost, with 218K tokens for an average turn. Only the user can start a fresh session. In 30 days (2026-12-28)
+# 44 sessions got the advice and 3 stopped within 5 turns, so the agent now writes the handoff itself and the user
+# has one thing to do (AGENTIC.md § Context and decisions).
 #
-# Stop points: a git commit, or a completion entry (ledger-append.sh done). The work is saved at those points.
+# Stop points: a git commit, a merged PR (gh pr merge), or a completion entry (ledger-append.sh done). The work is saved at those points.
 # Limit: AGENTIC_CONTEXT_TOKENS (default 200000).
 # Skips: subagent calls (agent_id in the payload). Rate limit: one advice per session every 2 hours.
 
@@ -17,7 +18,7 @@ command -v jq >/dev/null 2>&1 || exit 0
 [ -n "$(jq -r '.agent_id // empty' <<<"$input" 2>/dev/null)" ] && exit 0
 
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input" 2>/dev/null)
-grep -Eq '(^|[;&|(]|[[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$)|ledger-append\.sh"?[[:space:]]+"?done' <<<"$cmd" || exit 0
+grep -Eq '(^|[;&|(]|[[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$)|gh[[:space:]]+pr[[:space:]]+merge|ledger-append\.sh"?[[:space:]]+"?done' <<<"$cmd" || exit 0
 
 transcript=$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null | tr -d '\r') # jq on Windows can end a line with CR LF
 [ -f "$transcript" ] || exit 0
@@ -38,6 +39,6 @@ if [ -f "$stamp" ]; then
 fi
 echo "$now" >"$stamp"
 
-msg="context: this session holds about $((tokens / 1000))K tokens, and each turn reads them again. The work is saved at this point. Finish the current request. If the next work is a different task, tell the user in your report that a fresh session costs less: /handoff if work stays open, then /clear. Do not stop early because of this."
+msg="context: this session holds about $((tokens / 1000))K tokens, and each turn reads them again. The work is saved at this point. Finish the current request first, and do not stop early because of this. When it is complete and work stays open, write or update the handoff in .localdev/workflow/handoffs/ without asking (template: /handoff). Then tell the user in the report to run /clear before the next task."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
 exit 0

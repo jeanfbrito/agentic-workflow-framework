@@ -180,7 +180,8 @@ class ContextTest(HookTest):
         self.assertIsNone(self.advice(250000, agent_id="a1"))
         self.assertIn("about 250K tokens", self.advice(250000)["additionalContext"])
         self.assertIsNone(self.advice(250000), "one advice per session in 2 hours")
-        self.assertIsNotNone(self.advice(250000, "bash ~/.claude/hooks/ledger-append.sh done", "s2"))
+        self.assertIsNotNone(self.advice(250000, "gh pr merge 12 --squash", "s2"))
+        self.assertIsNotNone(self.advice(250000, "bash ~/.claude/hooks/ledger-append.sh done", "s3"))
 
     def test_no_transcript_gives_no_output(self):
         self.assertIsNone(self.advice(250000, transcript_path="/no/such/file"))

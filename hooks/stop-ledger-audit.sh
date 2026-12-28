@@ -10,20 +10,21 @@ case "${BASH_SOURCE[0]}" in */* | *\\*) _agentic_lib="${BASH_SOURCE[0]%[/\\]*}/a
 #
 # Diffs what the session actually touched (via the transcript JSONL) against
 # .localdev/workflow/ ledger mtimes/content, and surfaces "ACTION REQUIRED"
-# when discipline (done.md append, card close-out, blocker consistency)
+# when discipline (card close-out, blocker consistency)
 # looks like it slipped. Turns doctrine into a check instead of a hope.
 #
 # Checks (pure stat/grep/parse, all against CWD's .localdev/workflow/):
-#   1. >=3 non-ledger files written this session AND done.md is stale
-#      (older than the session's first transcript timestamp, or absent)
-#   2. todo.md has an open [doing] card AND todo.md itself was never
+#   1. todo.md has an open [doing] card AND todo.md itself was never
 #      written/edited this session AND the session wrote at least one file
-#   3. blockers.md has entries with no matching [blocked] card in todo.md,
+#   2. blockers.md has entries with no matching [blocked] card in todo.md,
 #      or vice versa
-#   4. an open card's `- Verified: <kind> @ <sha>` names a sha that is not
+#   3. an open card's `- Verified: <kind> @ <sha>` names a sha that is not
 #      `git rev-parse --short HEAD` (rate-limited)
-#   5. an open card marked `- Tier: full` and no decisions.tsv row stamped
+#   4. an open card marked `- Tier: full` and no decisions.tsv row stamped
 #      at/after the session's first transcript timestamp (rate-limited)
+#   5. the project has no git remote, >=3 non-ledger files were written this
+#      session AND done.md is stale (older than the first transcript
+#      timestamp, or absent)
 #
 # Rate limit: each distinct warning goes to the same turn once per session
 # (payload session_id, else transcript_path). State lives in
@@ -72,6 +73,15 @@ def parse_iso(ts):
     if ts.endswith("Z"):
         ts = ts[:-1] + "+00:00"
     return datetime.datetime.fromisoformat(ts).timestamp()
+
+
+def has_git_remote():
+    """With a remote, the merged PRs are the record of completed work."""
+    try:
+        out = subprocess.run(["git", "remote"], capture_output=True, text=True, timeout=2)
+    except Exception:
+        return False
+    return bool(out.stdout.strip())
 
 
 def scan_transcript(transcript_path):
@@ -168,8 +178,8 @@ def main():
 
     candidates = []  # (rate-limit key, warning) for each problem that is true now
 
-    # Check 1 -- >=3 non-ledger files written AND done.md stale.
-    if len(written_files) >= 3:
+    # Check 5 -- no git remote, >=3 non-ledger files written AND done.md stale.
+    if len(written_files) >= 3 and not has_git_remote():
         done_path = os.path.join(WORKFLOW_DIR, "done.md")
         done_mtime = None
         if os.path.isfile(done_path):
@@ -193,7 +203,7 @@ def main():
                 "entry — append the completion entry or write a handoff",
             ))
 
-    # Check 2 -- [doing] card(s) left open, todo.md never touched this session.
+    # Check 1 -- [doing] card(s) left open, todo.md never touched this session.
     # A session that wrote no files did no card work, so it gets no nag.
     todo_path = os.path.join(WORKFLOW_DIR, "todo.md")
     doing_titles = []
@@ -210,10 +220,10 @@ def main():
         candidates.append((
             "doing|" + "|".join(doing_titles),
             "card(s) left [doing]: " + ", ".join(doing_titles)
-            + " — close to done.md, mark [blocked] with a blockers.md entry, or hand off",
+            + " — remove it when it is done, mark [blocked] with a blockers.md entry, or hand off",
         ))
 
-    # Check 3 -- blockers.md / todo.md [blocked] consistency, both directions.
+    # Check 2 -- blockers.md / todo.md [blocked] consistency, both directions.
     blockers_path = os.path.join(WORKFLOW_DIR, "blockers.md")
     has_blocker_entries = False
     if os.path.isfile(blockers_path):

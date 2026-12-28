@@ -39,7 +39,8 @@ runtime instructions. This framework adds no permissions.
 
 - Reuse the context you have. For continuing work, read the open card and its handoff. Treat memory as
   historical data, not proof of current state: check it against the source.
-- When a task is complete and the context is large, propose `/handoff` (if work stays open) and `/clear`.
+- When a task ends with the context over 200K tokens, write the handoff without being asked if work stays open.
+  Then tell the user to run `/clear`.
 - Read enough source to understand the contract you change. A small edit needs no repository survey.
 - Resolve ordinary choices from the request and the evidence. When running something answers the question
   (behavior, timing, output), run it instead of asking. Ask only when the answer changes the outcome or needs
@@ -133,4 +134,4 @@ Paths start at the folder of this file. Read only the one the task needs.
   entries in gitignored `.localdev/workflow/`. Lasting constraints go in `docs/KNOWN_ISSUES.md`.
 - [Delegation](skills/agentic-workflow/references/delegation.md): ownership, retries and process lifetime of
   subagents.
-- `/init-agentic`, `/handoff`, `/blocker`, `/known-issue`, `/qq`: project state and side questions.
+- `/init-agentic`, `/handoff`: project state.

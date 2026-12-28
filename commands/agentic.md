@@ -26,7 +26,7 @@ change. When running or inspecting the result is part of the request, complete
 that work before returning. Delegate independent work when it helps, following
 the delegation reference linked from `AGENTIC.md`.
 
-Close on the requested outcome and its evidence. Move a completed card to
-`done.md` and retire its handoff. If a required check is blocked, report the
+Close on the requested outcome and its evidence. Remove a completed card
+and its handoff. In a project with no git remote, append it to `done.md` first. If a required check is blocked, report the
 specific gap and complete unaffected work; do not present a partial result as
 fully verified.

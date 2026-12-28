@@ -65,7 +65,7 @@ When the user asks to stop, pause, hand off, or "how much until we can stop":
 
 1. Land a verified checkpoint first (checks still pass; no half-applied change). Then write the handoff.
 2. Flip `[doing]` → `[todo]` with a `Handoff:` path, or `[blocked]` plus a `blockers.md` entry. A leftover `[doing]` card gets ACTION REQUIRED.
-3. Do not move the card to `done.md` unless its DoD actually passed.
+3. Do not remove the card unless its DoD actually passed.
 
 "Write a handoff" then "don't leave work, finish it to keep stable" is one instruction: checkpoint, then hand off.
 
@@ -96,18 +96,23 @@ List each `UNVERIFIED` scenario and each approved exclusion explicitly.
 Do not describe an incomplete original matrix as complete under a narrower title.
 Separate measured identity facts from reported results and permission records.
 
-Remove the completed card and append to `done.md`. Absorb useful content from the
-task's handoff into the entry, then remove only that completed handoff.
+Remove the completed card and its handoff. The record of the completed work
+depends on the project:
+
+- **With a git remote:** the merged PR or the commit is the record. Do not add to
+  `done.md`. When the work has neither (an investigation, a measurement), put
+  the result in the ticket or in `findings.md`.
+- **With no git remote, or no git:** append an entry to `done.md`. Nothing else
+  records the work there.
 
 ```markdown
 # Done
 
 ## YYYY-MM-DD HH:MM — <task title>
 - Summary: <result and verification; explicit evidence gaps>
-- Links: <PR, issue, commit, or none>
+- Links: <commit, document, or none>
 - Files: <key paths>
-- Attempts: <number of failed approaches>
-- Verified: <live|test|type-check|UNVERIFIED> @ <short-sha>
+- Verified: <live|test|type-check|UNVERIFIED> @ <short-sha or none>
 ```
 
 A card can name an external ticket (Jira, GitHub issue, Linear). Then move
@@ -117,10 +122,9 @@ the tracker shows no progress. In one run the work closed 37 items, and all 75
 of its tickets stayed in "To Do". When the rules require a draft first, list
 the transitions in the report for approval.
 
-Keep the timestamped H2 format. `done.md` is append-only; search relevant history
-instead of reading the entire log. When agents share a tree, the main thread
-owns card and blocker edits. Serialize shared appends or use the installed
-`ledger-append.sh` helper, which locks appends to `done.md` and `findings.md`.
+`done.md` is append-only. Search it, and do not read it whole. When agents share
+a tree, the main thread owns card and blocker edits. Append to `done.md` and
+`findings.md` with the installed `ledger-append.sh` helper, which locks the file.
 
 ## Standing Orders
 
