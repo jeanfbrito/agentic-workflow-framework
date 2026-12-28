@@ -33,9 +33,17 @@ fills the worktree arguments (see below).
 ## Rules
 
 - Run `impact({target: "<symbol>", direction: "upstream"})` before you change
-  code that several callers share or a contract that is costly to break. Other
-  edits need no query. Report the direct callers, the affected flows and
+  a symbol that other files use. An edit that changes no symbol (docs, text,
+  config) needs no query. Report the direct callers, the affected flows and
   the risk level.
+- Pass `file_path` with the symbol. A spec that mocks the symbol has the same
+  name, and the tool then returns a list of candidates and no answer.
+- For "how does A reach B", use `trace({from: "<A>", to: "<B>"})`. It returns
+  the call path with files and lines.
+- Do not use `explain` as a security check of an Electron app. In JavaScript
+  and TypeScript it knows only `req.*` and `request.*` as untrusted input
+  (version 1.6.12). It reported nothing for a planted hole in an IPC handler.
+  To see what reaches a risky call, run `impact` on the function that makes it.
 - Warn the user when `impact` returns `HIGH` or `CRITICAL` risk, before you edit.
 - Treat `risk: UNKNOWN` as unresolved, not as low. The index cannot resolve
   some callers: a property access on a plain object, a string-keyed channel

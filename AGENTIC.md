@@ -115,9 +115,10 @@ Write rules for a model calmly, with the reason, without capitals or exclamation
 
 ## Tools
 
-- GitNexus answers indexed structural and impact questions. Run `impact` before you change code that several
-  callers share or a contract that is costly to break. Other edits need no query, also when a `gitnexus-*` skill asks for one. Keep its files out of shared
-  repositories
+- When the main checkout has `.gitnexus/`, use GitNexus first for a question about structure: `query` for how a
+  concept works, `context` for one symbol, `trace` for how A reaches B. Run `impact` before you change a symbol that
+  other files use, and `detect_changes` before a commit. Rename with `rename`. An edit that changes no symbol (docs,
+  text, config) needs no query. Keep its files out of shared repositories
   ([GitNexus](skills/agentic-workflow/references/gitnexus.md)).
 - Keep personal tools out of shared repositories. Shipped guidance must work without your MCP servers, plugins,
   roles and `~/.claude` paths.
