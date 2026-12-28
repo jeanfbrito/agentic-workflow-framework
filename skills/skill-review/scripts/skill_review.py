@@ -50,6 +50,8 @@ BUILTIN = {
 
 COMMAND_NAME_RE = re.compile(r"<command-name>/([A-Za-z0-9_:.-]+)</command-name>")
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+# A shell command that can write a file. "2>/dev/null" and "2>&1" do not count.
+SHELL_WRITE_RE = re.compile(r"(?<![0-9&])>(?!\s*/dev/null)|\btee\b|\bwrite|\bmv\b|\bcp\b|\bsed -i")
 WIKI_TOOL_RE = re.compile(r"obsidian_(save_note|update_note|capture|replace_text)")
 # A session that records one of these found something new. If it wrote no
 # wiki page, the report counts it as a missed wiki.
@@ -301,7 +303,35 @@ def under(path_str, root):
     return path == root or root in path.parents
 
 
-def scan_session(path, since, wiki_root, ignored_roots):
+def changed_wiki_pages(wiki_root, ignored_roots, since):
+    """Return {page: change time} for the wiki pages changed inside the window."""
+    pages = {}
+    for page in wiki_root.rglob("*.md") if wiki_root else []:
+        if any(part.startswith(".") for part in page.relative_to(wiki_root).parts):
+            continue
+        if any(root in page.parents for root in ignored_roots):
+            continue
+        try:
+            changed = datetime.fromtimestamp(page.stat().st_mtime, tz=timezone.utc)
+        except OSError:
+            continue
+        if changed >= since:
+            pages[page] = changed
+    return pages
+
+
+def shell_wiki_writes(command, wiki_root, pages):
+    """Return the changed wiki pages that a shell command names and can write."""
+    if not SHELL_WRITE_RE.search(command):
+        return set()
+    return {
+        str(page) for page in pages
+        if page.relative_to(wiki_root).as_posix() in command and page.parent != wiki_root
+        or page.name in command and wiki_root.name in command
+    }
+
+
+def scan_session(path, since, wiki_root, ignored_roots, wiki_pages=()):
     """Return the facts one transcript contributes inside the window."""
     # Read every line. Transcripts are append-only, so a size cap would cut
     # the newest lines, which are the lines the window counts (issue #3).
@@ -366,6 +396,8 @@ def scan_session(path, since, wiki_root, ignored_roots):
                             facts["wiki_writes"].add(target)
                         if LESSON_FILE_RE.search(target) and not under(target, wiki_root):
                             facts["lesson_signals"].add(Path(target).name)
+                    elif name == "Bash" and wiki_pages:
+                        facts["wiki_writes"] |= shell_wiki_writes(str(args.get("command") or ""), wiki_root, wiki_pages)
                     elif WIKI_TOOL_RE.search(name):
                         facts["wiki_writes"].add(f"{name}:{args.get('path') or args.get('title') or ''}")
                     elif LESSON_TOOL_RE.search(name):
@@ -404,9 +436,10 @@ def measure(cfg, days, long_days):
     if wiki_root:
         ignored_roots = [wiki_root / d for d in [cfg["reports_subdir"], *(cfg.get("wiki_ignore_subdirs") or [])]]
 
+    changed_pages = changed_wiki_pages(wiki_root, ignored_roots, long_since)
     sessions = []
     for path in session_files(long_since):
-        facts = scan_session(path, long_since, wiki_root, ignored_roots)
+        facts = scan_session(path, long_since, wiki_root, ignored_roots, changed_pages)
         if facts:
             sessions.append(facts)
 
@@ -453,7 +486,11 @@ def measure(cfg, days, long_days):
     week_sessions = [s for s in sessions if s["last_ts"] >= short_since]
     lesson_sessions = [s for s in week_sessions if s["lesson_signals"]]
     missed = [s for s in lesson_sessions if not s["wiki_writes"]]
-    wiki_pages = sorted({w for s in week_sessions for w in s["wiki_writes"]})
+    # The files tell which local pages changed, whatever tool wrote them. A wiki
+    # tool can write to a remote wiki, so its calls count too.
+    wiki_pages = sorted(
+        {str(page) for page, changed in changed_pages.items() if changed >= short_since}
+        | {w for s in week_sessions for w in s["wiki_writes"] if WIKI_TOOL_RE.search(w.split(":")[0])})
     skill_edits = sorted({e for s in week_sessions for e in s["skill_edits"]})
     missed_skills = [
         s for s in week_sessions

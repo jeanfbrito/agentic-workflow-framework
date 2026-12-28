@@ -96,5 +96,46 @@ class ScanSessionTailTest(unittest.TestCase):
         self.assertGreaterEqual(facts["last_ts"], self.since)
 
 
+class WikiWriteTest(unittest.TestCase):
+    """Pages written from a shell counted as 0, and their sessions as missed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.wiki = Path(self.tmp.name).resolve() / "mywiki"
+        self.page = self.wiki / "Knowledge" / "New Finding.md"
+        report = self.wiki / "Reviews" / "Report.md"
+        for path in (self.page, report):
+            path.parent.mkdir(parents=True)
+            path.write_text("x", encoding="utf-8")
+        now = datetime.now(timezone.utc)
+        self.since = now - timedelta(days=7)
+        self.now = now
+        self.ignored = [self.wiki / "Reviews"]
+        self.pages = skill_review.changed_wiki_pages(self.wiki, self.ignored, self.since)
+
+    def wiki_writes(self, command):
+        transcript = Path(self.tmp.name) / "s.jsonl"
+        call = [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]
+        transcript.write_text(line(self.now, call) + "\n", encoding="utf-8")
+        return skill_review.scan_session(
+            transcript, self.since, self.wiki, self.ignored, self.pages)["wiki_writes"]
+
+    def test_finds_changed_pages_outside_the_ignored_folders(self):
+        self.assertEqual(list(self.pages), [self.page])
+
+    def test_counts_a_page_written_from_a_shell(self):
+        for command in (
+            f'cat > "{self.page}" <<EOF',
+            "cd /x/mywiki/Knowledge; cat > 'New Finding.md' <<EOF",
+            "python3 - <<EOF\nopen('Knowledge/New Finding.md', 'w').write(text)\nEOF",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.wiki_writes(command), {str(self.page)})
+
+    def test_does_not_count_a_page_that_is_only_read(self):
+        self.assertEqual(self.wiki_writes(f'cat "{self.page}" 2>/dev/null'), set())
+
+
 if __name__ == "__main__":
     unittest.main()
