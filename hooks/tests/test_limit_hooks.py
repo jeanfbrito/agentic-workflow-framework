@@ -28,8 +28,8 @@ class HookTest(unittest.TestCase):
         (self.project / ".claude").mkdir(parents=True)
         self.state = Path(tmp.name) / "state"
 
-    def run_hook(self, name, payload, cwd=None):
-        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.project), AGENTIC_STATE_DIR=str(self.state))
+    def run_hook(self, name, payload, cwd=None, **extra):
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.project), AGENTIC_STATE_DIR=str(self.state), **extra)
         r = subprocess.run([BASH, str(HOOKS / name)], input=json.dumps(payload), capture_output=True, text=True,
                            env=env, encoding="utf-8", cwd=cwd)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -234,6 +234,80 @@ class DoctrineTest(unittest.TestCase):
         for hook in HOOKS.glob("*.sh"):
             for ref in re.findall(r"AGENTIC\.md § ([^\n]*)", hook.read_text(encoding="utf-8")):
                 self.assertTrue(any(ref.startswith(s) for s in sections), "%s: § %s" % (hook.name, ref[:40]))
+
+
+class PollAdvisorTest(HookTest):
+    def advice(self, command, ms=60000, agent=None, **tool_input):
+        payload = {"hook_event_name": "PostToolUse", "session_id": "s", "duration_ms": ms,
+                   "tool_input": {"command": command, **tool_input}}
+        out = self.run_hook("poll-advisor.sh", dict(payload, agent_id=agent) if agent else payload)
+        return out and out["additionalContext"]
+
+    def test_a_wait_loop_gets_one_advice_for_each_agent(self):
+        loop = "until grep -q done log; do sleep 10; done"
+        self.assertIn("run_in_background", self.advice(loop))
+        self.assertIsNone(self.advice(loop))
+        self.assertIn("in the foreground", self.advice("sleep 60; tail log", agent="a1"))
+
+    def test_other_commands_get_nothing(self):
+        self.assertIsNone(self.advice("sleep 5", ms=5000))
+        self.assertIsNone(self.advice("sleep 60", run_in_background=True))
+        self.assertIsNone(self.advice("python build.py --no-sleep 1"))
+        self.assertIsNone(self.advice("cat > wait.sh <<'EOF'\nsleep 60\nEOF\nmake"))
+
+
+class StallAdvisorTest(HookTest):
+    def stop(self, *ids, **payload):
+        tasks = [{"id": i, "type": "subagent" if i == "agent1" else "shell", "status": "running", "command": "cat x"} for i in ids]
+        return self.run_hook("stall-advisor.sh", {"session_id": "s", "background_tasks": tasks, **payload},
+                             TMPDIR=str(self.project.parent))
+
+    def test_only_a_silent_shell_is_named_and_once(self):
+        folder = self.project.parent / "claude-501" / "project" / "session" / "tasks"
+        folder.mkdir(parents=True)
+        for name, minutes in (("old1", 40), ("new1", 0), ("agent1", 40)):
+            (folder / f"{name}.output").write_text("")
+            os.utime(folder / f"{name}.output", (time.time() - minutes * 60,) * 2)
+        self.assertIsNone(self.stop("old1", stop_hook_active=True))
+        text = self.stop("old1", "new1", "agent1", "gone1")["additionalContext"]
+        self.assertIn("old1, silent for 40 min: cat x", text)
+        for other in ("new1", "agent1", "gone1"):
+            self.assertNotIn(f"- {other}", text)
+        self.assertIsNone(self.stop("old1"))
+        self.assertIsNone(self.stop())
+
+
+class WindowsShellGuardTest(HookTest):
+    def guard(self, command, os_type="msys", **payload):
+        return self.run_hook("windows-shell-guard.sh", {"tool_name": "Bash", "tool_input": {"command": command}, **payload},
+                             OSTYPE=os_type) or {}
+
+    def test_python_that_waits_for_stdin_is_refused(self):
+        for command in ("cd x; python -X utf8 - 2>/dev/null; cat y", "python3 -", "C:/Python/python.exe -"):
+            self.assertEqual(self.guard(command).get("permissionDecision"), "deny", command)
+        self.assertEqual(self.guard("python -", agent_id="a1", tool_name="PowerShell").get("permissionDecision"), "deny")
+
+    def test_python_with_a_script_passes(self):
+        for command in ("python - <<'EOF'\nprint(1)\nEOF", "echo 'print(1)' | python -", "cat a.py |\n  python -",
+                        "python script.py -v", "python -X utf8 -I a.py", "cat > n.md <<'EOF'\nrun python - here\nEOF"):
+            self.assertEqual(self.guard(command), {}, command)
+
+    def test_git_bash_faults_get_advice(self):
+        self.assertIn("winsymlinks", self.guard("ln -s ~/a ~/b")["additionalContext"])
+        for command in ("timeout 60 rg -a -l '/Game/Characters/' Content", "rg '/Game/X/' Content",
+                        "Scripts/py tool.py --map /Game/Maps/X"):
+            self.assertIn("MSYS_NO_PATHCONV", self.guard(command)["additionalContext"], command)
+        self.assertEqual(self.guard("ln -s ~/a ~/b", agent_id="a1"), {})
+
+    def test_correct_commands_get_nothing(self):
+        for command in ("MSYS=winsymlinks:nativestrict ln -s ~/a ~/b", "MSYS_NO_PATHCONV=1 rg -a '/Game/X/' Content",
+                        "rg -a 'Game/' Content", "grep -a '/Game/' f", "python tool.py /c/Users/x/a.txt > /dev/null",
+                        "rg x src; grep '/Game/' f", "ls -la"):
+            self.assertEqual(self.guard(command), {}, command)
+
+    def test_other_systems_get_nothing(self):
+        for os_type in ("darwin25", "linux-gnu"):
+            self.assertEqual(self.guard("python -; ln -s a b", os_type), {})
 
 
 if __name__ == "__main__":

@@ -86,7 +86,8 @@ class SettingsTest(unittest.TestCase):
     def test_custom_config_dir_gets_absolute_commands(self):
         custom = os.path.join(self.tmp.name, "my config")
         settings.install(self.path, custom)
-        self.assertEqual(self.commands("Stop"), [f"bash '{settings.slashes(custom)}/hooks/stop-ledger-audit.sh'"])
+        self.assertEqual(self.commands("Stop"), [f"bash '{settings.slashes(custom)}/hooks/{name}'"
+                                                 for name in ("stop-ledger-audit.sh", "stall-advisor.sh")])
         self.assertEqual(settings.missing(self.read(), custom), [])
         settings.uninstall(self.path, custom)
         self.assertNotIn("hooks", self.read())

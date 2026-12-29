@@ -31,9 +31,12 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | SessionStart | `skill-review-nudge.sh` | Starts the weekly skill measurement and points to a new report |
   | PreCompact | `pre-compact.sh` | Saves a snapshot of the in-flight cards |
   | Stop | `stop-ledger-audit.sh` | Audits ledger hygiene. Each warning shows one time per session |
+  | Stop | `stall-advisor.sh` | Names a background command that wrote nothing for 15 minutes (`STALL_MINUTES`), once an hour |
   | UserPromptSubmit | `limit-phrase-advisor.sh` | Advises to save a limit that the user sets in chat to `.claude/rules/limits.md` (opt-in: the file exists) |
   | SubagentStart | `subagent-limits.sh` | Adds `.claude/rules/limits.md` to the context of each subagent, of each type (opt-in: the file exists) |
   | PostToolUse, PostToolUseFailure (Bash) | `test-run-advisor.sh` | Advises a background run after a foreground test or type-check run of 60 s or more |
+  | PostToolUse, PostToolUseFailure (Bash) | `poll-advisor.sh` | Tells an agent, also a subagent, how to wait without `sleep` after a call that slept for 20 s or more |
+  | PreToolUse (Bash, PowerShell) | `windows-shell-guard.sh` | On Windows only: refuses `python -` with no stdin, and advises on `ln -s` and `/` arguments in Git Bash |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
   | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
   | PostToolUse (Bash) | `context-advisor.sh` | After a commit, a PR merge or a completion entry, asks for a handoff and a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |

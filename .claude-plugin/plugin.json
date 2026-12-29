@@ -1,6 +1,6 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Multi-agent orchestration conventions: operating mode, 9 subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",
@@ -65,6 +65,11 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-ledger-audit.sh\"",
             "timeout": 5,
             "statusMessage": "Ledger hygiene check..."
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stall-advisor.sh\"",
+            "timeout": 5
           }
         ]
       }
@@ -131,6 +136,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/windows-shell-guard.sh\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -145,6 +160,11 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/test-run-advisor.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/poll-advisor.sh\"",
             "timeout": 5
           }
         ]
@@ -178,6 +198,11 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/context-advisor.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/poll-advisor.sh\"",
             "timeout": 5
           }
         ]
