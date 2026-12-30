@@ -11,6 +11,9 @@
 # clause, and its verb is not one of need, want, have, know and so on ("we dont need w11", "the chip dont merge").
 # Each pattern is English or Portuguese.
 #
+# Rate limit: one advice per session for the same text. A loop sends its prompt again in each cycle (48 times in one
+# session, 2026-12-30).
+#
 # Opt-in: a project without .claude/rules/limits.md, or .claude/limits.md from before 2026-12-23, gets no output.
 
 set -u
@@ -35,6 +38,12 @@ order=$(grep -Eio "$start(don['’]?t|do not|never)[[:space:]]+[[:alpha:]]+" <<<
   grep -Eiq "$start(não|nao|nunca|jamais)[[:space:]]+$verb_pt$end" <<<"$prompt" ||
   grep -Eiq "(^|[^[:alnum:]])(no more|stop (doing|using|making)|keep [[:alnum:] -]{0,30} ?out|leave [[:alnum:] -]{0,30} ?out|out for now|not for now|without asking|par[ae] de [[:alpha:]]+r|deix[ae] [[:alnum:] -]{0,30} ?(de )?fora|sem (me )?(perguntar|pedir|avisar))$end" <<<"$prompt" ||
   exit 0
+
+session=$(jq -r '.session_id // "none"' <<<"$input" 2>/dev/null)
+state_dir="${AGENTIC_STATE_DIR:-${TMPDIR:-/tmp}/agentic-limit-phrase-advisor}"
+stamp="$state_dir/$session.$(cksum <<<"$prompt" | tr -d ' ').limit"
+[ -f "$stamp" ] && exit 0
+mkdir -p "$state_dir" 2>/dev/null && : >"$stamp"
 
 msg="limits: this message may set a standing limit. If it does, add one line with the date to $file in this turn. subagent-limits.sh gives that file to each subagent. Remove a line only when the user lifts the limit."
 jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $m}}'

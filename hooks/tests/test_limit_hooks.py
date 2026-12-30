@@ -61,8 +61,9 @@ class SubagentLimitsTest(HookTest):
 
 
 class LimitPhraseTest(HookTest):
-    def advice(self, prompt):
-        return self.run_hook("limit-phrase-advisor.sh", {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+    def advice(self, prompt, session="s1"):
+        return self.run_hook("limit-phrase-advisor.sh",
+                             {"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": prompt})
 
     def test_a_limit_phrase_gets_the_advice_only_with_a_limits_file(self):
         self.assertIsNone(self.advice("dont re export things"))
@@ -75,6 +76,13 @@ class LimitPhraseTest(HookTest):
             out = self.advice(text)
             self.assertIsNotNone(out, text)
             self.assertIn(".claude/rules/limits.md", out["additionalContext"])
+
+    def test_a_loop_prompt_gets_the_advice_one_time_per_session(self):
+        self.limits()
+        self.assertIsNotNone(self.advice("run the next cycle, dont touch the map"))
+        self.assertIsNone(self.advice("run the next cycle, dont touch the map"), "the same text again")
+        self.assertIsNotNone(self.advice("dont touch the menu"), "a new limit in the same session")
+        self.assertIsNotNone(self.advice("run the next cycle, dont touch the map", session="s2"))
 
     def test_other_messages_and_harness_text_get_nothing(self):
         self.limits()
