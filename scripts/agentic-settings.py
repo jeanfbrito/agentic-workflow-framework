@@ -36,7 +36,6 @@ HOOKS = [
     ("PostToolUseFailure", "Bash", "poll-advisor.sh", 5),
     ("PreToolUse", "Bash|PowerShell", "windows-shell-guard.sh", 5),
     ("PreToolUse", "Bash", "format-check-advisor.sh", 20),
-    ("PostToolUse", "Bash", "drift-advisor.sh", 5),
     ("PostToolUse", "Bash", "context-advisor.sh", 5),
     ("PreToolUse", "Agent|Task", "role-advisor.sh", 5),
     ("PreToolUse", "Edit|Write|MultiEdit|Bash", "harness-leak-advisor.sh", 5),
@@ -45,6 +44,7 @@ HOOKS = [
 # Commands that older installs registered. They are removed, never added.
 PLUGIN = "agentic-workflow-framework"
 LEGACY_PATHS = ["hooks/push-run-advisor.sh", "hooks/orchestrator.sh", "hooks/gitnexus-scope.cjs",
+                "hooks/drift-advisor.sh",
                 "skills/harness-leak-review/scripts/harness_leaks.py",
                 "hooks/msys-guard.py", "hooks/stdin-python-guard.py"]  # the last two: now windows-shell-guard.sh
 LEGACY_TEXT = ["agentic: armed"]  # the inline SessionStart digest from before session-scan.sh

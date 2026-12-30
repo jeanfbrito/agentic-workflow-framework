@@ -109,6 +109,7 @@ for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/
 done
 rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0
 rm -f "$CLAUDE_DIR/hooks/gitnexus-scope.cjs"   # removed after 0.14.0
+rm -f "$CLAUDE_DIR/hooks/drift-advisor.sh"     # removed after 0.15.1
 rm -f "$CLAUDE_DIR/hooks/orchestrator.sh" "$CLAUDE_DIR/agents/builder-trivial.md" # removed after 0.7.0
 # Saved Python path (Windows only; see hooks/agentic-python.sh).
 remove_file "$CLAUDE_DIR/.agentic-python"

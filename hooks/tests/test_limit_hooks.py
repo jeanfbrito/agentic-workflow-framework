@@ -13,12 +13,6 @@ HOOKS = Path(__file__).resolve().parents[1]
 BASH = shutil.which("bash")
 
 
-def git(repo, *args):
-    r = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-
-
 @unittest.skipUnless(BASH and shutil.which("jq") and shutil.which("git"), "needs bash, jq and git")
 class HookTest(unittest.TestCase):
     def setUp(self):
@@ -93,67 +87,6 @@ class LimitPhraseTest(HookTest):
                      "[SYSTEM NOTIFICATION - NOT USER INPUT] Do NOT interpret this <task-notification>",
                      "<agent-message from=\"a1\"> Do not merge </agent-message>"):
             self.assertIsNone(self.advice(text), text)
-
-
-class DriftTest(HookTest):
-    def setUp(self):
-        super().setUp()
-        git(self.project, "init", "-q", "-b", "main")
-        (self.project / "Content").mkdir()
-        (self.project / "Content" / "gun.txt").write_text("1")
-        git(self.project, "add", ".")
-        git(self.project, "commit", "-qm", "a gun in the game")
-
-    def tool_commits(self, n):
-        for i in range(n):
-            (self.project / "tool.py").write_text(str(i))
-            git(self.project, "add", "tool.py")
-            git(self.project, "commit", "-qm", "tool %d" % i)
-
-    def advice(self, command="git commit -m x", **extra):
-        payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s1",
-                   "cwd": str(self.project), "tool_input": {"command": command}, **extra}
-        return self.run_hook("drift-advisor.sh", payload)
-
-    def test_drift_at_the_limit_advises_one_time(self):
-        (self.project / ".claude" / "outcome-paths").write_text("# game assets\nContent/\n")
-        self.tool_commits(14)
-        self.assertIsNone(self.advice(), "14 commits: under the default limit of 15")
-        self.tool_commits(1)
-        out = self.advice("cd app && git -C . commit -qm 'tool'")
-        self.assertIn("drift: 15 commits", out["additionalContext"])
-        self.assertIn("Content/", out["additionalContext"])
-        self.assertIsNone(self.advice(), "one advice per session in 2 hours")
-
-    def test_no_config_a_subagent_or_another_command_gets_nothing(self):
-        self.tool_commits(20)
-        self.assertIsNone(self.advice(), "no .claude/outcome-paths: opt-in")
-        (self.project / ".claude" / "outcome-paths").write_text("Content/\n")
-        self.assertIsNone(self.advice(agent_id="a1"))
-        self.assertIsNone(self.advice("git status"))
-        self.assertIsNone(self.advice("echo committed"))
-
-    def test_an_outcome_commit_resets_the_count(self):
-        (self.project / ".claude" / "outcome-paths").write_text("Content/\n")
-        self.tool_commits(20)
-        (self.project / "Content" / "gun.txt").write_text("2")
-        git(self.project, "commit", "-qam", "a second gun")
-        self.assertIsNone(self.advice())
-
-    def test_the_count_is_for_the_checkout_that_got_the_commit(self):
-        (self.project / ".claude" / "outcome-paths").write_text("Content/\n")  # not committed: only in the main checkout
-        tree = self.project.parent / "tree"
-        git(self.project, "worktree", "add", "-q", "-b", "tool", str(tree))
-        at = tree.as_posix()  # a Bash command on Windows has C:/..., not a backslash path
-        for i in range(15):
-            git(tree, "commit", "-q", "--allow-empty", "-m", "tool %d" % i)
-        self.assertIsNone(self.advice(), "the main checkout has no drift")
-        for n, (command, cwd) in enumerate((("git commit -m x", tree), ("git -C %s commit -m x" % at, self.project),
-                                            ("cd %s && git commit -m x" % at, self.project),
-                                            ('cd "%s" && git commit -m x' % at, self.project))):
-            out = self.advice(command, cwd=str(cwd), session_id="w%d" % n)
-            self.assertIsNotNone(out, command)
-            self.assertIn("drift: 15 commits", out["additionalContext"])
 
 
 class TestRunTest(HookTest):

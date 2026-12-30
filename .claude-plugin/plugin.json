@@ -1,6 +1,6 @@
 {
   "name": "agentic-workflow-framework",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "Multi-agent orchestration conventions: operating mode, subagent roles, slash commands, hooks.",
   "author": {
     "name": "Jean Brito",
@@ -178,11 +178,6 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/test-run-advisor.sh\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/drift-advisor.sh\"",
             "timeout": 5
           },
           {

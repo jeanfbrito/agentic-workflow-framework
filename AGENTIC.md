@@ -13,8 +13,6 @@ instructions come first. This framework adds no permissions.
 - A limit that the user sets in chat ("do not re-export", "leave X out") is scope. Add one line with the date to
   the project's `.claude/rules/limits.md` in the same turn. Each session and each subagent gets that file. A request
   to go faster changes how, never what.
-- `.claude/outcome-paths` lists the outcome paths of a project (for example `Content/`). With that file,
-  `drift-advisor.sh` warns at a commit when 15 commits did not touch them.
 
 ## Operating mode
 

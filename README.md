@@ -38,7 +38,6 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | PostToolUse, PostToolUseFailure (Bash) | `poll-advisor.sh` | Tells an agent, also a subagent, how to wait without `sleep` after a call that slept for 20 s or more |
   | PreToolUse (Bash, PowerShell) | `windows-shell-guard.sh` | On Windows only: refuses `python -` with no stdin, and advises on `ln -s` and `/` arguments in Git Bash |
   | PreToolUse (Bash) | `format-check-advisor.sh` | Names the files that fail the format check before a commit or push |
-  | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
   | PostToolUse (Bash) | `context-advisor.sh` | After a commit, a PR merge or a completion entry, asks for a handoff and a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |
   | PreToolUse (Agent) | `role-advisor.sh` | Names the roles one time per session, when a subagent has no role and no model |
   | PreToolUse (Edit, Write, MultiEdit, Bash) | `harness-leak-advisor.sh` | Flags a personal tool that a shared repository names |
