@@ -234,8 +234,10 @@ class DoctrineTest(unittest.TestCase):
 
     def test_agentic_md_stays_small(self):
         # It loads in each session and each subagent. It was cut to 5.2 KB in 2026-09 and grew back to 16.7 KB.
-        self.assertLessEqual(len(self.TEXT.encode()), 9000,
-                             "move detail to skills/agentic-workflow/references/ or to a hook")
+        # On 2026-12-30, 10 pairs of runs with and without the 8.9 KB file gave code of the same quality.
+        self.assertLessEqual(len(self.TEXT.encode()), 6000,
+                             "keep only the user's limits, preferences and setup facts; move detail to "
+                             "skills/agentic-workflow/references/ or to a hook")
 
     def test_each_hook_points_to_a_section_that_exists(self):
         sections = re.findall(r"^## (.+)$", self.TEXT, re.M)
