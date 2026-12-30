@@ -239,8 +239,10 @@ When a new model generation arrives, measure before you change a role:
 
 - `python3 scripts/role-spend.py --whatif` reads your local subagent
   transcripts. It shows the model that each role ran on, where the spend is,
-  and what each role would cost on each current model. It counts the main
-  sessions too, and `--top 10` lists the 10 most expensive single runs.
+  and what each role would cost on each current model. It also shows the
+  working hours, the tool calls per turn and the context that each role starts
+  with. It counts the main sessions too, and `--top 10` lists the 10 most
+  expensive single runs.
 - `python3 scripts/role-ab.py check|run|judge|report spec.json` replays real
   briefs for one role on several models. Each arm runs in its own git
   worktree. A grader that you write runs the checks, and a blind judge ranks

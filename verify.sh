@@ -1188,7 +1188,7 @@ import json, os, sys
 for path, n in ((os.path.join(sys.argv[1], 's.jsonl'), 100_000),
                 (os.path.join(sys.argv[1], 's/subagents/agent-y.jsonl'), 50_000)):
     with open(path, 'w') as f:
-        f.write(json.dumps({'type': 'assistant', 'message': {'id': 'm', 'model': 'claude-opus-5-5',
+        f.write(json.dumps({'type': 'assistant', 'message': {'id': path, 'model': 'claude-opus-5-5',
                             'usage': {'input_tokens': 0, 'output_tokens': n}}}) + '\n')
 PYEOF
 RS_OUT=$(CLAUDE_CONFIG_DIR="$RS_HOME" python3 "$SCRIPT_DIR/scripts/role-spend.py" --days 1 --top 2 2>&1)
