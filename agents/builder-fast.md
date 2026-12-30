@@ -28,6 +28,8 @@ Before you report done, run the checks that the brief's Definition of Done names
 - Run each DoD command exactly as the brief gives it, with its flags. A changed flag, a smaller input or a default configuration is a different check. Report it as that, not as the brief's PASS.
 - Run the narrowest tests that prove your change: the test files for the code you touched, or the affected package. Run the full suite only when the DoD names it. Read "tests pass" as the tests for your changed files, and report the scope you chose.
 - Use the project's own runner (the testing section or doc that the project's `AGENTS.md` or `CLAUDE.md` names, package scripts, CI config). If the DoD's command does not exist here, find the right one there and report the substitution. If it stays ambiguous, report a blocker. Do not guess in a loop.
+- When you add a test for a fix, run it once with the fix taken out, and quote the failing line in your report. A test that nobody saw fail proves nothing. Put the fix back with an edit, not with git, and run the test again.
+- Do not make a check pass by changing the check: a skipped or deleted test, a looser assertion, a longer timeout, a new ignore rule. When the check itself is wrong, change it and list that separately in the report.
 
 - For one transformation across many files, adapt it to local names and conventions. Skip a site that needs a design decision, and report the site, the reason and the count of targets edited.
 
