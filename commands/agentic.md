@@ -1,6 +1,6 @@
 ---
 description: Carry a task through completion with proportionate planning and project continuity.
-argument-hint: [task description] [--tier=trivial|medium|full]
+argument-hint: "[task description] [--tier=trivial|medium|full]"
 ---
 
 Complete `$ARGUMENTS` using the current installation's `AGENTIC.md`; reuse it
