@@ -187,37 +187,6 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Check 5c -- GitNexus scope hook: in a linked worktree it fills a missing
-# repo and, for detect_changes, a missing worktree. It keeps values that the
-# call already has, and it stays silent in a repo without a .gitnexus index.
-# ---------------------------------------------------------------------------
-
-if command -v node >/dev/null 2>&1; then
-  GNS_DIR=$(cd "$(mktemp -d)" && pwd -P)
-  # The hook payload gives cwd as a native path. On Windows, node cannot read an MSYS /tmp path.
-  GNS_CWD=$(agentic_native_path "$GNS_DIR")
-  git -C "$GNS_DIR" init -q main && git -C "$GNS_DIR/main" -c user.name=verify -c user.email=verify@localhost commit -q --allow-empty -m init \
-    && git -C "$GNS_DIR/main" worktree add -q "$GNS_DIR/wt" -b wt 2>/dev/null
-  mkdir -p "$GNS_DIR/main/.gitnexus"
-  gns() { node "$SCRIPT_DIR/hooks/gitnexus-scope.cjs" 2>/dev/null; }
-  GNS_FILL=$(printf '{"tool_name":"mcp__gitnexus__detect_changes","cwd":"%s","tool_input":{}}' "$GNS_CWD/wt" | gns)
-  GNS_KEEP=$(printf '{"tool_name":"mcp__gitnexus__detect_changes","cwd":"%s","tool_input":{"repo":"x","worktree":"/y"}}' "$GNS_CWD/wt" | gns)
-  rm -rf "$GNS_DIR/main/.gitnexus"
-  GNS_NOIDX=$(printf '{"tool_name":"mcp__gitnexus__impact","cwd":"%s","tool_input":{}}' "$GNS_CWD/main" | gns)
-  rm -rf "$GNS_DIR"
-  if echo "$GNS_FILL" | python3 -c "import json,sys; u=json.load(sys.stdin)['hookSpecificOutput']['updatedInput']; import os; sys.exit(0 if os.path.basename(u['repo']) == 'main' and os.path.basename(u['worktree']) == 'wt' else 1)" 2>/dev/null; then
-    check "gitnexus-scope: fills repo and worktree in a linked worktree" "$PASS"
-  else
-    check "gitnexus-scope: fills repo and worktree in a linked worktree" "$FAIL"
-  fi
-  if [ -z "$GNS_KEEP$GNS_NOIDX" ]; then
-    check "gitnexus-scope: keeps given values, silent without an index" "$PASS"
-  else
-    check "gitnexus-scope: keeps given values, silent without an index" "$FAIL"
-  fi
-fi
-
-# ---------------------------------------------------------------------------
 # Check 5d -- harness-leak scanner: unit tests with a fake ~/.claude and real
 # temporary repos, and the hook wrapper reaches the scanner. `discover -s`
 # works from each current folder; a test file path does not.

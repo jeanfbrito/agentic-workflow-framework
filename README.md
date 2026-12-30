@@ -41,7 +41,6 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | PostToolUse (Bash) | `drift-advisor.sh` | After a commit, counts the commits since the last change to an outcome path (opt-in: `.claude/outcome-paths`) |
   | PostToolUse (Bash) | `context-advisor.sh` | After a commit, a PR merge or a completion entry, asks for a handoff and a fresh session when the context is over 200K tokens (`AGENTIC_CONTEXT_TOKENS`) |
   | PreToolUse (Agent) | `role-advisor.sh` | Names the roles one time per session, when a subagent has no role and no model |
-  | PreToolUse (GitNexus tools) | `gitnexus-scope.cjs` | Scopes GitNexus calls to the current checkout |
   | PreToolUse (Edit, Write, MultiEdit, Bash) | `harness-leak-advisor.sh` | Flags a personal tool that a shared repository names |
   | PostToolUseFailure (Bash) | `struggle-advisor.sh` | Advises a task tool after repeated command failures |
 
@@ -94,7 +93,6 @@ in), after use in 2 or more weeks.
 
 This framework treats three external tools as first-class infrastructure:
 
-- **[GitNexus](https://github.com/abhigyanpatwari/GitNexus)** — indexed structural and impact questions, with bounded source inspection for gaps.
 - **[context-mode](https://github.com/mksglu/context-mode)** — processing large searches, logs, and data; native reads and edits remain appropriate for patching.
 - **[context7](https://github.com/upstash/context7)** — primary documentation for uncertain or version-sensitive API and CLI behavior.
 - **[RTK](https://github.com/rtk-ai/rtk)** — token-filtered shell command proxy for routine ops.

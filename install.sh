@@ -171,6 +171,7 @@ for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/
 done
 rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0: its advice came after the push
 rm -f "$CLAUDE_DIR/hooks/orchestrator.sh"     # removed: AGENTIC.md already loads in each session
+rm -f "$CLAUDE_DIR/hooks/gitnexus-scope.cjs"   # removed after 0.14.0: GitNexus left the framework
 rm -f "$CLAUDE_DIR/agents/builder-trivial.md" # removed: merged into builder-fast
 # Removed after 0.9.0: reviewer.md holds its module rules. The manifest of the last install proves that the folder is ours.
 if grep -qx personal-engineering-rules "$CLAUDE_DIR/skills/.agentic-framework-skills" 2>/dev/null; then

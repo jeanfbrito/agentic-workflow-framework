@@ -73,9 +73,6 @@ and its installed copy. Then see it act on a real case. Do not record the decisi
   page in the user's wiki folder: `wiki_dir` in `~/.claude/agentic-config.json`.
 - A repeated procedure becomes a skill, in the project's `.claude/skills/` or in `~/.claude/skills/`. The weekly
   `/skill-review` proposes changes, and the user approves each one.
-- When the main checkout has `.gitnexus/`, use GitNexus first for a question about structure, and run its `impact`
-  before you change a symbol that other files use. Keep its files out of shared repositories
-  ([GitNexus](skills/agentic-workflow/references/gitnexus.md)).
 - Keep personal tools out of shared repositories. Shipped guidance must work without your MCP servers, plugins,
   roles and `~/.claude` paths.
 
