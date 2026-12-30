@@ -75,6 +75,10 @@ report page into `<wiki>/Skill Reviews/`. The report shows:
   or a typed `/name`, not a name in text), grouped by stage.
 - wiki pages written, and sessions that saved a lesson but wrote no page
   (missed wikis).
+- hooks that timed out or could not start, by project. Such a guard lets the
+  call run, so the session-start line names them too.
+- how often each hook advice came, and in how many transcripts it came 3 or
+  more times. Such advice is wrong, or the agent does not follow it.
 
 Run `/skill-review` to sort the skills into keep, merge, promote, or retire.
 Nothing changes until you approve. Retired skills move to

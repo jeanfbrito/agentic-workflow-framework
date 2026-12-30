@@ -31,6 +31,18 @@ background. To measure now, run `SR measure`. It prints the report paths.
 
 Read the JSON report. Read the Markdown report only to show it to the user.
 
+When `hook_faults` is not empty, start with it. A hook that timed out or could
+not start (exit 126 or 127) did not check the call, and the call ran. Find the
+hook in that project's settings, and time it with a long command.
+
+Then read `advice`. For each row with `repeated` above 0, read some of the
+calls that got the advice. The count does not tell which case it is:
+
+- The advice was wrong: correct the hook, or delete the rule.
+- The advice was right and the agent did not follow it: move the rule up the
+  list in `AGENTIC.md` § Lessons go where they fire (a block, or a change in the
+  tool that removes the mistake).
+
 ## Step 2: Judge each skill
 
 Sort every skill with a use or a reason to act into one of these groups.

@@ -46,6 +46,59 @@ class NudgeTest(unittest.TestCase):
         self.assertEqual(popen.call_count, 1)
 
 
+class HookFaultTest(unittest.TestCase):
+    """In one project, 655 calls had a hook timeout in 31 days, and nothing showed it."""
+
+    def test_the_nudge_names_the_hooks_that_did_not_run(self):
+        now = datetime.now(timezone.utc)
+        records = [
+            {"type": "hook_cancelled", "timedOut": True},
+            {"type": "hook_cancelled", "timedOut": False},  # the user stopped the turn
+            {"type": "hook_non_blocking_error", "exitCode": 126},
+            {"type": "hook_non_blocking_error", "exitCode": 1},  # it ran, and it failed
+        ]
+        old = {"type": "hook_cancelled", "timedOut": True}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(skill_review, "STATE_DIR", Path(tmp) / "state"), \
+                mock.patch.object(skill_review, "load_config", return_value={
+                    **skill_review.DEFAULT_CONFIG, "wiki_dir": tmp}), \
+                mock.patch.object(skill_review, "project_root", return_value=Path("/src/app")), \
+                mock.patch.object(skill_review, "session_files", return_value=[Path(tmp) / "s.jsonl"]), \
+                mock.patch("builtins.print") as out:
+            (Path(tmp) / "s.jsonl").write_text("".join(
+                json.dumps({"type": "attachment", "timestamp": ts.isoformat(), "cwd": "/src/app", "attachment": a}) + "\n"
+                for ts, a in [(now - timedelta(days=20), old), *((now, a) for a in records)]))
+            skill_review.cmd_measure(mock.Mock(days=7, long_days=30, no_wiki=True))
+            skill_review.cmd_nudge(None)
+        self.assertIn("1 timeouts, 1 failed starts in app.", out.call_args.args[0])
+
+    def test_no_fault_gives_no_text(self):
+        self.assertEqual(skill_review.hook_fault_text({}), "")
+
+
+class AdviceTest(unittest.TestCase):
+    """One advice came 49 times in a session, and 94 of 124 zsh warnings were false. Nothing counted them."""
+
+    def test_the_table_shows_the_advice_that_repeats(self):
+        now = datetime.now(timezone.utc)
+        since = now - timedelta(days=7)
+
+        def record(text, ts=now, kind="hook_additional_context"):
+            return json.dumps({"type": "attachment", "timestamp": ts.isoformat(), "cwd": "/repo",
+                               "attachment": {"type": kind, "content": [text]}}) + "\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp) / "a.jsonl", Path(tmp) / "b.jsonl"
+            first.write_text(record("limits: save it") * 3 + record("poll: use Monitor")
+                             + record("limits: save it", now - timedelta(days=20))
+                             + record("[GitNexus] 1 related symbol") + record("limits: x", kind="hook_success"))
+            second.write_text(record("poll: use Monitor"))
+            sessions = [skill_review.scan_session(p, now - timedelta(days=30), None, []) for p in (first, second)]
+        self.assertEqual(skill_review.advice_table(sessions, since), [
+            {"advice": "limits", "times": 3, "transcripts": 1, "repeated": 1, "max": 3},
+            {"advice": "poll", "times": 2, "transcripts": 2, "repeated": 0, "max": 1}])
+
+
 class WorktreeTest(unittest.TestCase):
     def test_a_linked_worktree_is_not_a_project_of_its_own(self):
         with tempfile.TemporaryDirectory() as tmp:

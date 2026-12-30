@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -55,6 +56,7 @@ SHELL_WRITE_RE = re.compile(r"(?<![0-9&])>(?!\s*/dev/null)|\btee\b|\bwrite|\bmv\
 WIKI_TOOL_RE = re.compile(r"obsidian_(save_note|update_note|capture|replace_text)")
 # A session that records one of these found something new. If it wrote no
 # wiki page, the report counts it as a missed wiki.
+ADVICE_RE = re.compile(r"\s*([a-z][a-z0-9-]+): ")  # the hook texts of this framework start with their name
 LESSON_TOOL_RE = re.compile(r"mm_write|mm_promote")
 LESSON_SKILLS = {"learn", "postmortem", "known-issue"}
 LESSON_FILE_RE = re.compile(r"(/memory/[^/]+\.md$|/lessons\.md$|/KNOWN_ISSUES\.md$|/findings\.md$)")
@@ -331,6 +333,46 @@ def shell_wiki_writes(command, wiki_root, pages):
     }
 
 
+def advice_tags(attachment):
+    """The names of the advices in a transcript record: 'poll' for a hook text that starts with 'poll: '."""
+    if not isinstance(attachment, dict) or attachment.get("type") != "hook_additional_context":
+        return []
+    content = attachment.get("content")
+    texts = content if isinstance(content, list) else [content]
+    return [m.group(1) for m in (ADVICE_RE.match(t) for t in texts if isinstance(t, str)) if m]
+
+
+def advice_table(sessions, since):
+    """One row for each advice in the window. `repeated` counts the transcripts that got it 3 or more times:
+    the advice is wrong there, or the agent does not follow it."""
+    counts = {}
+    for s in sessions:
+        for tag, n in Counter(tag for tag, ts in s["advice"] if ts >= since).items():
+            counts.setdefault(tag, []).append(n)
+    rows = [{"advice": tag, "times": sum(ns), "transcripts": len(ns),
+             "repeated": sum(n >= 3 for n in ns), "max": max(ns)} for tag, ns in counts.items()]
+    return sorted(rows, key=lambda r: (-r["repeated"], -r["times"], r["advice"]))
+
+
+def hook_fault(attachment):
+    """Name the fault when a transcript record says that a hook did not do its job, else None.
+    A guard that times out or cannot start lets the call run, and nothing else shows it."""
+    if not isinstance(attachment, dict):
+        return None
+    if attachment.get("type") == "hook_cancelled" and attachment.get("timedOut"):
+        return "timeouts"
+    if attachment.get("type") == "hook_non_blocking_error" and attachment.get("exitCode") in (126, 127):
+        return "failed starts"
+    return None
+
+
+def hook_fault_text(faults):
+    """One sentence for {project: {fault: count}}, or '' when there is none."""
+    parts = [", ".join(f"{n} {kind}" for kind, n in sorted(kinds.items(), reverse=True)) + f" in {project}"
+             for project, kinds in sorted(faults.items(), key=lambda kv: -sum(kv[1].values()))]
+    return f"Hooks that did not run in the week: {'; '.join(parts)}." if parts else ""
+
+
 def scan_session(path, since, wiki_root, ignored_roots, wiki_pages=()):
     """Return the facts one transcript contributes inside the window."""
     # Read every line. Transcripts are append-only, so a size cap would cut
@@ -349,6 +391,8 @@ def scan_session(path, since, wiki_root, ignored_roots, wiki_pages=()):
         "wiki_writes": set(),
         "lesson_signals": set(),
         "transcript_lookups": 0,
+        "hook_faults": [],      # (fault, timestamp)
+        "advice": [],           # (advice name, timestamp)
         "last_ts": None,
     }
     with handle:
@@ -364,6 +408,10 @@ def scan_session(path, since, wiki_root, ignored_roots, wiki_pages=()):
                 continue
             facts["last_ts"] = ts
             facts["cwd"] = facts["cwd"] or obj.get("cwd")
+            fault = hook_fault(obj.get("attachment"))
+            if fault:
+                facts["hook_faults"].append((fault, ts))
+            facts["advice"] += [(tag, ts) for tag in advice_tags(obj.get("attachment"))]
             message = obj.get("message")
             if obj.get("type") not in ("user", "assistant") or not isinstance(message, dict):
                 continue
@@ -498,6 +546,14 @@ def measure(cfg, days, long_days):
         and not {n.split(":")[-1] for n, _ in s["invocations"]} & TRANSCRIPT_SKILLS
     ]
 
+    hook_faults = {}
+    for s in week_sessions:
+        root = project_root(s["cwd"])
+        kinds = [kind for kind, ts in s["hook_faults"] if ts >= short_since]
+        for kind in kinds:
+            row = hook_faults.setdefault(project_name(root) if root else (s["cwd"] or "?"), {})
+            row[kind] = row.get(kind, 0) + 1
+
     def label(s):
         root = project_root(s["cwd"])
         return {
@@ -538,6 +594,8 @@ def measure(cfg, days, long_days):
         "skill_edits": skill_edits,
         "missed_skills": [{**label(s), "lookups": s["transcript_lookups"]} for s in missed_skills][:30],
         "missed_skill_count": len(missed_skills),
+        "hook_faults": hook_faults,
+        "advice": advice_table(week_sessions, short_since),
         "skills": skills_out,
         "unknown_invocations": dict(sorted(unknown.items(), key=lambda kv: -kv[1])[:20]),
     }
@@ -607,6 +665,7 @@ def render_markdown(report, previous):
         f"- SKILL.md files created or changed: {len(report['skill_edits'])}.",
         f"- Sessions that searched old transcripts (missed skill): {report['missed_skill_count']}"
         f"{delta(['missed_skill_count'], report['missed_skill_count'])}.",
+        f"- {hook_fault_text(report['hook_faults']) or 'Hooks that did not run in the week: none found.'}",
         "",
         "## How to read this",
         "",
@@ -657,6 +716,12 @@ def render_markdown(report, previous):
             lines.append(f"- {m['date']} `{m['project']}` ({m['lookups']} searches)"
                          + (f" - \"{m['prompt']}\"" if m["prompt"] else ""))
         lines.append("")
+    if report["advice"]:
+        lines += ["## Hook advice in the week", "",
+                  "Advice that one transcript got 3 or more times is wrong there, or the agent does not follow it.", "",
+                  "| Advice | Times | Transcripts | With 3 or more | Most in one |", "| --- | ---: | ---: | ---: | ---: |"]
+        lines += [f"| `{r['advice']}` | {r['times']} | {r['transcripts']} | {r['repeated']} | {r['max']} |"
+                  for r in report["advice"]] + [""]
     if report["skill_edits"]:
         lines += ["## Skills created or changed", ""] + [f"- `{p}`" for p in report["skill_edits"]] + [""]
     if report["unknown_invocations"]:
@@ -715,6 +780,7 @@ def cmd_measure(args):
         "measured_at": report["generated_at"],
         "report_md": str(report_md),
         "report_json": str(report_json),
+        "hook_faults": report["hook_faults"],
         "reviewed": False,
     }, indent=2), encoding="utf-8")
     print(json.dumps({"report_md": str(report_md), "report_json": str(report_json), **summary}, indent=2))
@@ -764,9 +830,11 @@ def cmd_nudge(_args):
                 subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "measure"],
                                  stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
     elif not state.get("reviewed") and once_per_day("review"):
+        faults = hook_fault_text(state.get("hook_faults") or {})
         messages.append(
             f"skill-review: the weekly skill report is ready and not reviewed: {state.get('report_md')}. "
-            "Tell the user in one line and offer `/skill-review`.")
+            "Tell the user in one line and offer `/skill-review`."
+            + (f" {faults} Tell the user this too: such a guard lets the call run." if faults else ""))
 
     if messages:
         print("\n".join(messages))
