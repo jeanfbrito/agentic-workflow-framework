@@ -14,6 +14,9 @@ class PriceRowTest(unittest.TestCase):
         # The real case: Fable 5.2 was priced with the Fable 5 row (cache read 1.0, not 0.20).
         self.assertEqual(role_spend.card("claude-fable-5-2", 0), (8, 40, 0.20))
         self.assertIsNone(role_spend.family_row("claude-fable-5-2"))
+        # Opus 5.6 was priced with the Opus 5 row, 28% above the cost that a run recorded.
+        self.assertEqual(role_spend.card("claude-opus-5-6", 0), (4, 20, 0.20))
+        self.assertAlmostEqual(role_spend.cost([("claude-opus-5-6", 6, 33464, 48806, 5121)])[0], 0.3799172)
         self.assertIsNone(role_spend.family_row("claude-haiku-5-5"))
         self.assertIsNone(role_spend.family_row("gpt-5"))
 

@@ -21,15 +21,16 @@ import argparse, collections, glob, json, os, re, time
 
 # $/MTok as of 2026-10-27 (Anthropic first-party list prices). Update when the price cards change.
 # (input, output, cache_read). Cache writes are priced at 2x input (1-hour TTL, Claude Code's default).
-# claude-fable-5-2: price card as of 2026-11-03.
+# claude-fable-5-2: price card as of 2026-11-03. claude-opus-5-6: derived from the costUSD of a recorded run, 2026-12-30.
 PRICES = {
     'claude-fable-5-2': (8, 40, 0.20), 'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0),
-    'claude-opus-5-5': (4, 20, 0.20), 'claude-opus-5': (5, 25, 0.50), 'claude-opus-4': (5, 25, 0.50),
+    'claude-opus-5-6': (4, 20, 0.20), 'claude-opus-5-5': (4, 20, 0.20), 'claude-opus-5': (5, 25, 0.50),
+    'claude-opus-4': (5, 25, 0.50),
     'claude-sonnet-5-5': (2, 10, 0.10), 'claude-sonnet-5': (2, 10, 0.20), 'claude-sonnet-4': (3, 15, 0.30),
     'claude-haiku-4-5': (1, 5, 0.10),
 }
 HAIKU_55 = ((0.10, 0.50, 0.01), (0.50, 2.50, 0.05))  # prompt <= 100K tokens, prompt > 100K tokens
-FAMILIES = {'haiku': 'claude-haiku-5-5', 'sonnet': 'claude-sonnet-5-5', 'opus': 'claude-opus-5-5',
+FAMILIES = {'haiku': 'claude-haiku-5-5', 'sonnet': 'claude-sonnet-5-5', 'opus': 'claude-opus-5-6',
             'fable': 'claude-fable-5-2'}
 MAIN = '(main session)'
 
