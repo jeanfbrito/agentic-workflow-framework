@@ -14,8 +14,8 @@ conversation's selected model. Read a role prompt only when using that role.
 | Role | Useful for |
 | --- | --- |
 | planner | Material architectural ambiguity or risky design decisions; returns a brief, without coding or delegation. |
-| builder-fast | Clear, scoped implementation and its focused proof, or a fully specified repetitive transformation. Independent briefs run in parallel. |
-| builder-smart | A failed builder-fast attempt, reasoning-intensive algorithms and concurrency, or prose for a public repo. |
+| builder-fast | A small, clear fix or feature and its focused proof, or a fully specified repetitive transformation. Independent briefs run in parallel. |
+| builder-smart | A change with state, async order, several platforms or an open design choice, as the first choice and not only after a failure. Also a failed builder-fast attempt, or prose for a public repo. |
 | finder | Bounded, read-only code location and call-chain questions. |
 | researcher | Primary-source API, library, CLI, and platform research. |
 | reviewer | Independent judgment on a risky diff. |
@@ -92,8 +92,8 @@ Copy the untracked files that the tests need (local machine settings) into the n
 Dispatch independent subagent work at the same time. Read-only scouts (finder, researcher) can always run together.
 Testers and watchers run together when their commands do not share ports,
 build output, or other state. Builders run together when their write scopes do
-not overlap. A split job finishes sooner on cheap workers, although each worker
-needs more turns than a stronger model would. Use an isolated worktree for each
+not overlap. A split job finishes sooner. Choose each worker's role by its
+part of the work, not by the number of workers. Use an isolated worktree for each
 writer when the runtime supports it and the project can run its checks there.
 Otherwise keep the write scopes separate on the shared tree. Keep a small task
 local, and keep a sequential critical path on one agent. If the runtime

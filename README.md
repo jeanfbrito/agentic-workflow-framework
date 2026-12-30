@@ -212,8 +212,8 @@ main conversation's selected model or require delegation.
 
 - **Inherit** (rides the session model) -- Planner: the general. It plans and does not fight, on the model the session already runs.
 - **Fable** (strongest model) -- Auditor: the outside expert. The orchestrator calls it only after two failed approaches, so a stronger model diagnoses what the lower tier missed.
-- **Opus** -- Reviewer and builder-smart: the officers. The Reviewer is the quality gate on risky diffs. builder-smart implements by exception: after a failed builder-fast attempt, for strategy-grade reasoning, or for prose that goes to a public repo.
-- **Haiku** (fast model, effort high for builder-fast) -- builder-fast, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel.
+- **Opus** -- Reviewer and builder-smart: the officers. The Reviewer is the quality gate on risky diffs. builder-smart takes the changes with state, async order, several platforms or an open design choice, the failed builder-fast attempts, and prose that goes to a public repo.
+- **Haiku** (fast model, effort high for builder-fast) -- builder-fast, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel. builder-fast takes small, clear fixes and repeated edits.
 - **Sonnet** -- no role. In the 2026-10 A/B below, Haiku and Opus did better than Sonnet in this framework.
 
 Why these tiers (prices as of 2026-10): subagent spend is mostly cached input,
@@ -232,6 +232,18 @@ turns, so one Haiku builder is slower. Builders that run in parallel hide that
 cost. In one observed job, Opus with Haiku workers finished in about a fifth of
 the time of Opus alone, at about the same cost. Haiku was weaker on prose for
 a public repo, so that work goes to builder-smart.
+
+Which builder gets the work (A/B, 2026-12-30, 21 runs): 3 real changes were
+built again from their old commit, and tests that the builders did not see
+graded them. Opus 5.6 was right in 8 of 8 runs, in 5 to 6 minutes, at $0.74 to
+$1.20 a run. On the change with overlapping async events, Haiku passed 2 to 5
+of 7 checks in 4 runs. With the "walk your change" text that builder-fast now
+has, it passed 5 to 7 in 5 runs, and 1 of the 5 was fully right. It took 4 to
+10 minutes, so it was not faster than Opus. On a change with a limit and 3
+platforms, 1 of 2 Haiku runs was right. On a small fix, Haiku was right in 2 of
+2 runs, in 2 to 3 minutes, for $0.04. So the kind of change selects the
+builder. The "walk your change" text gave Opus no gain, so builder-smart does
+not have it.
 
 When a new model generation arrives, measure before you change a role:
 
