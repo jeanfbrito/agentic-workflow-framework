@@ -21,8 +21,8 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 ## What this installs
 
 - **1 entry document** (`~/.claude/AGENTIC.md`) -- shared guidance imported via `CLAUDE.md`, with conditional references packaged inside the workflow skill.
-- **9 subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
-- **3 slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`
+- **The subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
+- **The slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`
 - **The hook scripts** of `hooks/`, in `~/.claude/hooks/`, and **one `settings.json` hook entry** for each row of this table. The list of entries is `HOOKS` in `scripts/agentic-settings.py`.
 
   | Event | Hook | What it does |

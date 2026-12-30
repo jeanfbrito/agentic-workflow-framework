@@ -27,16 +27,6 @@ jobs:
           jq . .claude-plugin/plugin.json
           jq . .claude-plugin/marketplace.json
 
-      - name: Agent count consistency
-        run: |
-          AGENT_COUNT=$(ls agents/*.md | wc -l | tr -d ' ')
-          CLAIMED=$(grep -oE '[0-9]+ subagent' .claude-plugin/plugin.json | grep -oE '[0-9]+')
-          echo "agents/*.md: $AGENT_COUNT files -- plugin.json claims: $CLAIMED subagent roles"
-          if [ "$AGENT_COUNT" != "$CLAIMED" ]; then
-            echo "Mismatch: agents/*.md has $AGENT_COUNT files but plugin.json claims $CLAIMED subagent roles" >&2
-            exit 1
-          fi
-
       - name: Python unit tests (every test folder)
         run: |
           for d in tests hooks/tests skills/*/tests; do
