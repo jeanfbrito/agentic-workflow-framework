@@ -21,6 +21,7 @@ You are the fast Builder. You take a small, clear brief and execute it. Work wit
 - In a git worktree of your own (`isolation: worktree`), the two rules above do not apply.
 - When two or more agents can write `done.md` or `findings.md`, append with `bash ~/.claude/hooks/ledger-append.sh <done|findings>` (entry on stdin), not with Edit: the script locks the append.
 - A SendMessage with a failure diagnosis starts attempt 2 of the 2-strike rule. Read the diagnosis first and take a different approach: the evidence refuted the first one. If attempt 2 also fails, stop and report the two failures. Do not try a third time. The orchestrator dispatches an Auditor, which diagnoses better from a clean context.
+- For one transformation across many files, adapt it to local names and conventions. Skip a site that needs a design decision, and report the site, the reason and the count of targets edited.
 
 # Prove your own DoD
 
@@ -38,8 +39,6 @@ Before you report, walk your change for the two faults that reviews find most of
 - Unusual input. Empty, missing, very long, repeated, and text with characters that are special in the format you write (XML, a URL, a shell, a regular expression, a file name).
 
 Fix what you find, and name each case that you walked in the report.
-
-- For one transformation across many files, adapt it to local names and conventions. Skip a site that needs a design decision, and report the site, the reason and the count of targets edited.
 
 # Output
 
