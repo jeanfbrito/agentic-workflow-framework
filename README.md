@@ -103,9 +103,14 @@ Some roles use these external tools:
 - **[context7](https://github.com/upstash/context7)** — primary documentation for uncertain or version-sensitive API and CLI behavior. The planner, auditor, researcher and both builders have it.
 - **[context-mode](https://github.com/mksglu/context-mode)** — the researcher indexes and searches long pages with it. No other role has it, because it cuts the long results of an agent that has one of its tools.
 
-These are optional and not bundled. Report tool failures and any evidence gaps, then use an
-available, permitted alternative. Installing tools or expanding permissions is
-a separate task.
+These are optional and not bundled. `install.sh` names each one that is missing. To install them:
+
+```sh
+claude plugin marketplace add anthropics/claude-plugins-official && claude plugin install context7@claude-plugins-official
+claude plugin marketplace add mksglu/context-mode && claude plugin install context-mode@context-mode
+```
+
+Report tool failures and any evidence gaps, then use an available, permitted alternative.
 
 ---
 
@@ -155,6 +160,11 @@ in place of `~/.claude/`. An option that the installer does not know stops it wi
 **Requirements:** bash, git, and Python 3.8 or later. `jq` is optional. Without it,
 `subagent-limits.sh`, `windows-shell-guard.sh` and each `*-advisor.sh` hook except
 `harness-leak-advisor.sh` stay silent.
+
+The installer checks these tools and the two plugins of [Operational Tools](#operational-tools).
+Each missing one gives a `MISSING` line with the command that installs it, so an agent that runs
+the installer can install the tool. Without git or Python, the installer stops before it changes
+anything. The other tools are optional, and the summary lists them.
 
 ### Windows
 

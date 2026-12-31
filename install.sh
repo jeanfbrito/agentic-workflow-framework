@@ -71,14 +71,32 @@ echo "Installing Agentic Workflow Framework..."
 # shellcheck source=hooks/agentic-python.sh
 . "$SCRIPT_DIR/hooks/agentic-python.sh"
 
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
-  echo "ERROR: Python 3.8 or later is required, and none was found." >&2
+# Tool check. Each missing tool gives one MISSING line with the command that
+# installs it, so an agent that runs this script can install it. A program that
+# is on PATH but does not start counts as missing. A missing required tool stops
+# the install before it changes anything. The summary lists the optional ones.
+install_with() { # <package> <winget id>
+  if agentic_is_windows; then echo "winget install $2 (then open a new terminal)"
+  elif command -v brew >/dev/null 2>&1; then echo "brew install $1"
+  elif command -v apt-get >/dev/null 2>&1; then echo "sudo apt-get install -y $1"
+  elif command -v dnf >/dev/null 2>&1; then echo "sudo dnf install -y $1"
+  else echo "install the package $1 with your package manager"
+  fi
+}
+REQUIRED_MISSING=""
+OPTIONAL_MISSING=""
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1 ||
+  REQUIRED_MISSING+="  MISSING python3, version 3.8 or later: $(install_with python3 Python.Python.3.12)"$'\n'
+git --version >/dev/null 2>&1 ||
+  REQUIRED_MISSING+="  MISSING git: $(install_with git Git.Git)"$'\n'
+jq --version >/dev/null 2>&1 ||
+  OPTIONAL_MISSING+="  MISSING jq, and most of the advisor hooks stay silent without it: $(install_with jq jqlang.jq)"$'\n'
+if [ -n "$REQUIRED_MISSING" ]; then
+  echo "ERROR: a required tool is missing. Nothing was changed. Install it and run this script again." >&2
+  printf '%s' "$REQUIRED_MISSING$OPTIONAL_MISSING" >&2
   if agentic_is_windows; then
-    echo "  Install it with: winget install Python.Python.3.12" >&2
     echo "  The Microsoft Store 'python3' alias is not a real Python. Turn it off in" >&2
     echo "  Settings > Apps > Advanced app settings > App execution aliases." >&2
-  else
-    echo "  Install python3 and run this script again." >&2
   fi
   exit 1
 fi
@@ -87,12 +105,6 @@ SETTINGS_TOOL="$SCRIPT_DIR/scripts/agentic-settings.py"
 SETTINGS_JSON="$CLAUDE_DIR/settings.json"
 # Stop before any change when settings.json cannot be patched (invalid JSON).
 python3 "$SETTINGS_TOOL" check "$SETTINGS_JSON"
-
-if ! command -v jq >/dev/null 2>&1; then
-  JQ_MISSING=1
-else
-  JQ_MISSING=0
-fi
 
 # Windows: Git Bash `ln -s` makes a COPY with no warning unless it is told to
 # make a real symlink (winsymlinks:nativestrict). A real symlink needs
@@ -317,14 +329,11 @@ echo "Wiki folder: $WIKI_ACTION"
 python3 "$SKILL_REVIEW" config | grep '"wiki_dir"' | sed 's/^/ /'
 echo "  Change it with: python3 $SKILL_REVIEW config --wiki-dir <path>"
 
-if [ "$JQ_MISSING" -eq 1 ]; then
+OPTIONAL_MISSING+=$(python3 "$SETTINGS_TOOL" tools "$SETTINGS_JSON")
+if [ -n "$OPTIONAL_MISSING" ]; then
   echo ""
-  echo "Optional: jq is not installed. Most of the advisor hooks stay silent without it."
-  if agentic_is_windows; then
-    echo "  Install it with: winget install jqlang.jq (then open a new terminal)"
-  else
-    echo "  Install it with your package manager (brew install jq, apt install jq)."
-  fi
+  echo "Optional tools that are missing. The command after the colon installs each one:"
+  printf '%s\n' "$OPTIONAL_MISSING"
 fi
 
 if agentic_is_windows && ! command python3 -c '' >/dev/null 2>&1; then

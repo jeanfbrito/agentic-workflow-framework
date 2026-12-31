@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -125,6 +126,19 @@ class SettingsTest(unittest.TestCase):
         self.assertTrue(warned(None), "installed with no setting counts as enabled")
         self.assertFalse(warned({key: False}), "installed and disabled runs no hook")
         self.assertEqual(json.loads(Path(self.path).read_text(encoding="utf-8"))["enabledPlugins"], {key: False})
+
+    def test_a_missing_role_plugin_gives_its_install_command(self):
+        lines = settings.missing_tools(self.path)
+        self.assertEqual(len(lines), 2)
+        self.assertIn("claude plugin install context7@claude-plugins-official", lines[0])
+        registry = Path(self.tmp.name) / "plugins" / "installed_plugins.json"
+        registry.parent.mkdir()
+        registry.write_text(json.dumps({"version": 2, "plugins": {"context7@other-market": []}}), encoding="utf-8")
+        self.assertEqual(settings.missing_tools(self.path), lines[1:], "each marketplace counts")
+
+    def test_role_plugins_are_the_plugins_that_the_roles_name(self):
+        text = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "agents").glob("*.md"))
+        self.assertEqual({name for name, *_ in settings.ROLE_PLUGINS}, set(re.findall(r"mcp__plugin_([^_]+)_", text)))
 
     def test_plugin_manifest_runs_every_hook(self):
         self.assertEqual(settings.plugin(str(ROOT)), [])

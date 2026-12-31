@@ -6,6 +6,7 @@
   agentic-settings.py uninstall <settings.json> <claude-dir>  remove them
   agentic-settings.py status    <settings.json> <claude-dir>  exit 1 when an entry or a glob is missing
   agentic-settings.py plugin    <repo-root>                   exit 1 when plugin.json does not run every hook
+  agentic-settings.py tools     <settings.json>               print the plugins that roles use and that are missing
 
 HOOKS is the one list of hook entries. install.sh, uninstall.sh and verify.sh
 call this file, and `plugin` compares the list with .claude-plugin/plugin.json,
@@ -43,6 +44,11 @@ HOOKS = [
 ]
 # Commands that older installs registered. They are removed, never added.
 PLUGIN = "agentic-workflow-framework"
+# (plugin that roles in agents/ name in `tools:`, its marketplace, the repository of that marketplace, its use)
+ROLE_PLUGINS = [
+    ("context7", "claude-plugins-official", "anthropics/claude-plugins-official", "five roles read current docs with it"),
+    ("context-mode", "context-mode", "mksglu/context-mode", "the researcher reads long pages with it"),
+]
 LEGACY_PATHS = ["hooks/push-run-advisor.sh", "hooks/orchestrator.sh", "hooks/gitnexus-scope.cjs",
                 "hooks/drift-advisor.sh",
                 "skills/harness-leak-review/scripts/harness_leaks.py",
@@ -173,16 +179,28 @@ def missing(data, claude_dir):
     return out + [g for g in GLOBS if g not in allow]
 
 
+def installed_plugins(path):
+    """The `name@marketplace` keys of the installed plugins, also of the disabled ones."""
+    try:
+        with open(os.path.join(os.path.dirname(path), "plugins", "installed_plugins.json"), encoding="utf-8") as fh:
+            registry = json.load(fh)
+        return list(registry.get("plugins", registry))
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def missing_tools(path):
+    """One line for each role plugin that is not installed. A disabled plugin is the user's choice."""
+    have = {key.split("@")[0] for key in installed_plugins(path)}
+    return [f"  MISSING {name} plugin, {use}: claude plugin marketplace add {repo} && claude plugin install {name}@{market}"
+            for name, market, repo, use in ROLE_PLUGINS if name not in have]
+
+
 def plugin_warning(path, data):
     """The plugin runs the same hooks from its own folder, so with the two
     installs each hook runs two times. A plugin that is installed and disabled
     runs no hook: that is the setup to test the plugin from a clone."""
-    try:
-        with open(os.path.join(os.path.dirname(path), "plugins", "installed_plugins.json"), encoding="utf-8") as fh:
-            registry = json.load(fh)
-        keys = [k for k in registry.get("plugins", registry) if k.startswith(PLUGIN + "@")]
-    except (OSError, ValueError, AttributeError):
-        return []
+    keys = [k for k in installed_plugins(path) if k.startswith(PLUGIN + "@")]
     enabled = data.get("enabledPlugins")
     if not keys or all(isinstance(enabled, dict) and enabled.get(k) is False for k in keys):
         return []
@@ -262,6 +280,8 @@ def main(argv):
             if gaps:
                 print("missing in settings.json: " + ", ".join(gaps), file=sys.stderr)
                 return 1
+        elif mode == "tools" and len(args) == 1:
+            print("\n".join(missing_tools(args[0])))
         elif mode == "plugin" and len(args) == 1:
             problems = plugin(args[0])
             if problems:
