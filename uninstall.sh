@@ -104,7 +104,7 @@ done
 for cmd_src in "$SCRIPT_DIR"/commands/*.md; do
   remove_file "$CLAUDE_DIR/commands/$(basename "$cmd_src")"
 done
-for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/scripts/ledger-append.sh"; do
   remove_file "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
 done
 rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0

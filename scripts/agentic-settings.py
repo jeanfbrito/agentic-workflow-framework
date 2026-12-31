@@ -75,10 +75,9 @@ def default_dir():
 def command(claude_dir, name):
     """The command string of one hook. The default config folder stays
     `~/.claude/hooks`, so settings.json is the same on every machine."""
-    runner = "node" if name.endswith(".cjs") else "bash"
     if os.path.normcase(os.path.realpath(claude_dir)) == os.path.normcase(os.path.realpath(default_dir())):
-        return f"{runner} ~/.claude/hooks/{name}"
-    return f"{runner} {shlex.quote(slashes(claude_dir) + '/hooks/' + name)}"
+        return f"bash ~/.claude/hooks/{name}"
+    return f"bash {shlex.quote(slashes(claude_dir) + '/hooks/' + name)}"
 
 
 def entry(claude_dir, matcher, name, timeout):

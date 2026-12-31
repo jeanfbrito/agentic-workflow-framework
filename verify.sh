@@ -57,7 +57,7 @@ done
 for f in "$SCRIPT_DIR"/commands/*.md; do
   FILES+=( "$CLAUDE_DIR/commands/$(basename "$f")" )
 done
-for f in "$SCRIPT_DIR"/hooks/*.sh "$SCRIPT_DIR"/hooks/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+for f in "$SCRIPT_DIR"/hooks/*.sh "$SCRIPT_DIR/scripts/ledger-append.sh"; do
   FILES+=( "$CLAUDE_DIR/hooks/$(basename "$f")" )
 done
 ALL_FILES=0

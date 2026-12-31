@@ -165,8 +165,8 @@ for cmd_src in "$SCRIPT_DIR/commands"/*.md; do
   install_file "$cmd_src" "$CLAUDE_DIR/commands/$(basename "$cmd_src")"
 done
 # No chmod: `cp` keeps the executable bit, and settings.json starts each hook
-# through `bash` or `node`.
-for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/hooks"/*.cjs "$SCRIPT_DIR/scripts/ledger-append.sh"; do
+# through `bash`.
+for hook_src in "$SCRIPT_DIR/hooks"/*.sh "$SCRIPT_DIR/scripts/ledger-append.sh"; do
   install_file "$hook_src" "$CLAUDE_DIR/hooks/$(basename "$hook_src")"
 done
 rm -f "$CLAUDE_DIR/hooks/push-run-advisor.sh" # removed in 0.7.0: its advice came after the push
