@@ -99,8 +99,13 @@ is not proved; text for the card. No attribution lines.
   agent uses it (`lsof -i :<port>`, or the parent process), and wait for that agent.
 - Do not merge into a tree that a running process reads, and do not edit its scripts.
   Wait for the run to end, or run it in a worktree.
-- For a long remote wait such as CI, run a background command from the main thread that
-  exits on completion or at a deadline. `gh run watch` and `gh pr checks --watch` wait
+- A job of more than 2 minutes runs with `Monitor`, or in the background with a `Monitor`
+  on its log. It prints one line for each step and a sign of life at least every 3
+  minutes: done/total, elapsed, time left. It also prints each failure and its end. A
+  `Monitor` ends after 30 minutes at most: start it again when the job still runs. When
+  two reports show no progress, look at the process, then fix or stop it.
+- For a long remote wait such as CI, the main thread runs a `Monitor` that prints each
+  finished job and a sign of life every 3 minutes, and exits on completion or at a deadline. `gh run watch` and `gh pr checks --watch` wait
   forever on a hung job. Poll `gh run view <id> --json status,jobs`, and exit also when
   one job runs for more than twice its normal time, from its `startedAt`.
 

@@ -28,6 +28,8 @@ instructions come first. This framework adds no permissions.
   or batch that starts many agents names the role of each, except when the loop's own skill runs its cycles on the
   session's model.
 - Run independent agents at the same time. Builders run together only when their write scopes do not overlap.
+- Do not wait with `sleep`. Run a job of over 2 minutes with `Monitor`. At least every 3 minutes it prints
+  done/total, elapsed and time left. Two reports with no progress: look for a hang.
 - An unattended loop needs a check that says when it is done, and a limit that stops it.
 - Keep the user's selected model. A multi-agent `Workflow` needs the user's explicit request or ultracode.
 

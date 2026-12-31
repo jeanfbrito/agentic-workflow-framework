@@ -202,6 +202,12 @@ class PollAdvisorTest(HookTest):
         self.assertIsNone(self.advice(loop))
         self.assertIn("in the foreground", self.advice("sleep 60; tail log", agent="a1"))
 
+    def test_a_long_foreground_call_of_the_main_agent_gets_advice(self):
+        self.assertIsNone(self.advice("make test", ms=119000))
+        self.assertIsNone(self.advice("make test", ms=300000, agent="a1"))
+        self.assertIsNone(self.advice("make test", ms=300000, run_in_background=True))
+        self.assertIn("Monitor", self.advice("make test", ms=120000))
+
     def test_other_commands_get_nothing(self):
         self.assertIsNone(self.advice("sleep 5", ms=5000))
         self.assertIsNone(self.advice("sleep 60", run_in_background=True))
@@ -218,7 +224,7 @@ class StallAdvisorTest(HookTest):
     def test_only_a_silent_shell_is_named_and_once(self):
         folder = self.project.parent / "claude-501" / "project" / "session" / "tasks"
         folder.mkdir(parents=True)
-        for name, minutes in (("old1", 40), ("new1", 0), ("agent1", 40)):
+        for name, minutes in (("old1", 40), ("new1", 3), ("agent1", 40)):
             (folder / f"{name}.output").write_text("")
             os.utime(folder / f"{name}.output", (time.time() - minutes * 60,) * 2)
         self.assertIsNone(self.stop("old1", stop_hook_active=True))

@@ -4,7 +4,7 @@
 # On 2026-12-28 a command hung after 5 s, went to the background at its time limit and stood in the list as "running"
 # for more than 4 hours, with no process behind it. No message ever came, so nobody looked.
 # At the end of each turn this hook looks at the running shells (`background_tasks` of the payload). One whose output
-# file is silent for STALL_MINUTES (15) gets named, once an hour. It never stops anything: a long build can be silent too.
+# file is silent for STALL_MINUTES (5) gets named, once an hour. It never stops anything: a long build can be silent too.
 #
 # shortcut: it speaks only when a turn ends, so not in a session that nobody uses. Upgrade when that hurts.
 
@@ -29,7 +29,7 @@ while IFS=$'\t' read -r id cmd; do
   done
   [ -n "$out" ] && last=$(mtime "$out") && [ -n "$last" ] || continue
   silent=$(((now - last) / 60))
-  [ "$silent" -ge "${STALL_MINUTES:-15}" ] || continue
+  [ "$silent" -ge "${STALL_MINUTES:-5}" ] || continue
   stamp="$state_dir/$id.stall"
   [ -f "$stamp" ] && [ $((now - $(cat "$stamp" 2>/dev/null || echo 0))) -lt 3600 ] && continue
   echo "$now" >"$stamp"
@@ -39,5 +39,5 @@ done <<<"$shells"
 [ -n "$found" ] || exit 0
 
 jq -n --arg m "stall: background commands that wrote nothing for a long time:$found
-Look at the end of each output and for its process. Stop one with TaskStop only when it is stuck or its result is not needed any more, then its leftover child processes by PID, and tell the user in one line. A command that still works stays: say so and go on." '{hookSpecificOutput: {hookEventName: "Stop", additionalContext: $m}}'
+Look at the end of each output and for its process. Stop one with TaskStop only when it is stuck or its result is not needed any more, then its leftover child processes by PID, and tell the user in one line. A command that still works stays: say so, tell the user how much is left, and watch its progress with Monitor." '{hookSpecificOutput: {hookEventName: "Stop", additionalContext: $m}}'
 exit 0
