@@ -36,8 +36,13 @@ does not show a heading without one.
 - Deps: none
 - Actions: <what the user allowed or forbade: commit, push, PR, comments, merge>
 - Verified: <live|test|type-check|UNVERIFIED> @ <short-sha>
+- [x] <a finished step>
+- [ ] <the next step>
 ```
 
+- Write the steps when a card has 3 or more, in the order of the work. Tick each one
+  when it is done, not all at the end: the status line and `/board` show the count
+  and the next step. A step is a result ("the parser reads dates"), not a tool call.
 - Update `Verified` after each check run. The Stop hook warns when its sha is
   not HEAD.
 - `Attempts` counts failed approaches. After two, find the root constraint and

@@ -12,8 +12,10 @@ focused checks without a routine planning approval or repeated test round.
 
 Open work is a kanban. Each task is a card in `.localdev/workflow/`, and the main
 agent moves it through todo, doing, blocked and done. A subagent does the work of
-one card and does not edit the board. A small edit needs no card. `/board` shows
-the cards as a page.
+one card and does not edit the board. A small edit needs no card. A card with
+three or more steps has a checklist, which the agent ticks as it works. `/board`
+shows the cards as a page. To see the current card in your terminal, see
+[Card in the status line](#card-in-the-status-line).
 
 `AGENTIC.md` contains the shared guidance. It tells the agent to get your approval
 for a push, a PR, a comment, a message, deleted data and a release step, never to
@@ -306,6 +308,25 @@ project-root/
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
 | `/board` | Show the cards of the project and its git worktrees as a kanban page: todo, doing, blocked and done. The agents move the cards as they work. |
+
+### Card in the status line
+
+Claude Code gives newer models no task list by default. The cards can take its place: the
+status line shows the current card, the count of its finished steps and the next step.
+
+```
+▶ Add the tool check 1/3 · next: Check the plugins
+```
+
+The installer does not change your status line. To add the row, put this at the end of your
+status line script. `$cwd` is `workspace.current_dir` of the JSON that the script gets:
+
+```sh
+printf '\n%s' "$(python3 -I ~/.claude/skills/agentic-workflow/scripts/board.py --line "$cwd" 2>/dev/null)"
+```
+
+The same call writes the page of `/board` again when a card changed. An open page loads itself
+again every 5 seconds, except while a card is open or a column is scrolled.
 
 ---
 

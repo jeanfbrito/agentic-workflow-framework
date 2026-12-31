@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -87,7 +88,7 @@ class BoardTests(unittest.TestCase):
     def test_card_text_is_escaped(self):
         self.write('todo.md', '## [todo] <script>x</script>\n<img src=x>\n')
         html = board.page('proj', [('', *board.collect(self.root))])
-        self.assertNotIn('<script>', html)
+        self.assertNotIn('<script>x', html)  # the page has a script of its own
         self.assertNotIn('<img', html)
 
     def test_a_subfolder_and_a_worktree_show_the_board_of_the_project(self):
@@ -104,6 +105,35 @@ class BoardTests(unittest.TestCase):
         self.assertIn('Todo 1, Doing 1', self.run_in(self.root / 'src'))
         html = (self.root / board.WORKFLOW / 'board.html').read_text(encoding='utf-8')
         self.assertIn('Tree card<small>tree</small>', html)
+
+    def line(self, folder=None):
+        run = subprocess.run([sys.executable, '-I', SCRIPT, '--line', folder or self.root], capture_output=True, check=True)
+        return run.stdout.decode('utf-8').strip()
+
+    def test_the_line_names_the_card_its_count_and_the_next_step(self):
+        self.assertEqual(self.line(), '')
+        self.write('todo.md', '## [doing] Plain\n\n## [doing] Tools\n- DoD: works\n- [x] Git\n- [ ] Plugins\x1b[31m\n- [ ] Docs\n')
+        self.assertEqual(self.line(), '▶ Tools 1/3 · next: Plugins[31m · 1 more in doing')
+        self.write('todo.md', '## [doing] Tools\n- [x] Git\n- [X] Docs\n')
+        self.assertEqual(self.line(), '▶ Tools 2/2')
+        self.write('todo.md', '## [doing] Plain\n')
+        self.assertEqual(self.line(), '▶ Plain')
+        self.assertEqual(self.line(Path(self.root.anchor)), '', 'no ledger, no text')
+
+    def test_the_line_updates_a_page_that_exists_and_makes_no_new_one(self):
+        page = self.root / board.WORKFLOW / 'board.html'
+        self.write('todo.md', '## [doing] Tools\n- [ ] Git\n')
+        self.line()
+        self.assertFalse(page.exists())
+        self.run_in(self.root)
+        self.assertIn('<small>0/1</small>', page.read_text(encoding='utf-8'))
+        self.write('todo.md', '## [doing] Tools\n- [x] Git\n')
+        os.utime(page, (1, 1))
+        self.line()
+        self.assertIn('<small>1/1</small>', page.read_text(encoding='utf-8'))
+        written = page.stat().st_mtime_ns
+        self.line()
+        self.assertEqual(page.stat().st_mtime_ns, written, 'no change in the ledgers, no new page')
 
     def test_no_ledger_names_the_command_that_makes_one(self):
         empty = self.root.parent / 'empty'

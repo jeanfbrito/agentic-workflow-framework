@@ -3,6 +3,9 @@
 
 It reads the ledgers in .localdev/workflow/ of the project and of its git worktrees, writes
 .localdev/workflow/board.html and opens it. The ledgers stay the source, and it does not change them.
+
+`board.py --line [folder]` is for a status line. It prints the [doing] card with its steps on one line, and nothing
+when there is none. When board.html exists and is older than the ledgers, it also writes that page again.
 """
 import html
 import re
@@ -15,6 +18,7 @@ from pathlib import Path
 WORKFLOW = Path(".localdev", "workflow")
 CARD = re.compile(r"^## \[(todo|doing|blocked|done)\]\s*(.*)")
 DATED = re.compile(r"^## (?:\[done\] )?(\d{4}-\d\d-\d\d)?(?: \d\d:\d\d)?[\s—–-]*(.*)")
+STEP = re.compile(r"^- \[([ xX])\] +(.+)", re.M)
 COLUMNS = {"todo": "Todo", "doing": "Doing", "blocked": "Blocked", "done": "Done"}
 
 
@@ -81,6 +85,24 @@ def collect(folder):
     return cards, untagged
 
 
+def progress(body):
+    """Return the count of finished steps, such as '2/5', and the first open step. Each is '' when there is none."""
+    steps = STEP.findall(body)
+    done = sum(mark != " " for mark, _ in steps)
+    return f"{done}/{len(steps)}" if steps else "", next((text for mark, text in steps if mark == " "), "")
+
+
+def status_line(folder):
+    doing = [(title, *progress(body)) for column, title, _, body in collect(folder)[0] if column == "doing"]
+    if not doing:
+        return ""
+    # With several cards, one with an open step says more than one with no steps.
+    title, count, step = max(doing, key=lambda card: bool(card[2]))
+    text = f"▶ {title} {count}".rstrip() + (f" · next: {step}" if step else "")
+    text += f" · {len(doing) - 1} more in doing" if len(doing) > 1 else ""
+    return re.sub(r"[\x00-\x1f\x7f]", "", text)  # a ledger from a cloned repository must not control the terminal
+
+
 def page(project, ledgers):
     """ledgers: a list of (label, cards, untagged)."""
     esc, columns, notes = html.escape, "", ""
@@ -89,7 +111,7 @@ def page(project, ledgers):
         if key == "done":
             mine.sort(key=lambda card: card[2], reverse=True)
         items = "".join(
-            f"<details><summary>{esc(title)}<small>{esc(' · '.join(filter(None, (date, label))))}</small></summary>"
+            f"<details><summary>{esc(title)}<small>{esc(' · '.join(filter(None, (progress(body)[0], date, label))))}</small></summary>"
             f"<pre>{esc(body)}</pre></details>" for label, title, date, body in mine)
         columns += f"<section class={key}><h2>{name} <b>{len(mine)}</b></h2>{items or '<p>No cards</p>'}</section>"
     for label, _, untagged in ledgers:
@@ -98,7 +120,10 @@ def page(project, ledgers):
             notes += f"{esc('; '.join(untagged))}</p>"
     return f"""<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{esc(project)} board</title><style>
+<title>{esc(project)} board</title>
+<script>setInterval(()=>{{if(!document.querySelector("details[open]")&&
+![...document.querySelectorAll("section")].some(s=>s.scrollTop))location.reload()}},5000)</script>
+<style>
 :root{{color-scheme:light dark;--page:light-dark(#f4f5f7,#16181c);--column:light-dark(#e6e8ed,#1f2227);
 --card:light-dark(#fff,#2a2e35);--dim:light-dark(#5b6270,#9aa2b1)}}
 *{{box-sizing:border-box}}body{{margin:0;padding:20px;background:var(--page);font:14px/1.4 system-ui,sans-serif}}
@@ -116,13 +141,29 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 ui-monospace,mon
 """
 
 
-def main():
-    folders, project = ledger_folders(Path.cwd().resolve())
-    if not folders:
-        sys.exit("No .localdev/workflow/ in this project. Run /init-agentic first.")
+def write_page(out, folders, project):
     ledgers = [("" if folder.name == project else folder.name, *collect(folder)) for folder in folders]
+    # The page reloads itself, so it must never find a file that is half written.
+    part = out.with_suffix(".part")
+    part.write_text(page(project, ledgers), encoding="utf-8")
+    part.replace(out)
+    return ledgers
+
+
+def main(argv=()):
+    line = argv[:1] == ["--line"]
+    folders, project = ledger_folders(Path(argv[1] if line and argv[1:] else ".").resolve())
+    if not folders:
+        sys.exit(0 if line else "No .localdev/workflow/ in this project. Run /init-agentic first.")
     out = folders[0] / WORKFLOW / "board.html"
-    out.write_text(page(project, ledgers), encoding="utf-8")
+    if line:
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows: the default code page has no ▶
+        print(status_line(folders[0]))
+        changed = max((file.stat().st_mtime for folder in folders for file in (folder / WORKFLOW).glob("*.md")), default=0)
+        if out.is_file() and out.stat().st_mtime < changed:
+            write_page(out, folders, project)
+        return
+    ledgers = write_page(out, folders, project)
     total = {name: sum(card[0] == key for _, cards, _ in ledgers for card in cards) for key, name in COLUMNS.items()}
     print(", ".join(f"{name} {count}" for name, count in total.items()))
     print(out)
@@ -130,4 +171,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

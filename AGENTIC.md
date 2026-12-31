@@ -17,8 +17,8 @@ The user's own instructions and limits come first. This framework adds no permis
 - For architectural or risky work, settle the design choices first and review the risky changes.
 - The cards in `.localdev/workflow/` are the project's kanban, and the main agent controls it. A task that waits is a
   `## [todo] <task>` section in `todo.md`. Set it to `[doing]` when its work starts. When its DoD passes, move it to
-  `done.md` as `## YYYY-MM-DD HH:MM — <task>`. A small edit needs no card. Each builder
-  task needs one, and a DoD in its brief: the checks that prove it.
+  `done.md` as `## YYYY-MM-DD HH:MM — <task>`. Give a card with 3 or more steps a `- [ ]` line for each, and tick
+  it when done. A small edit needs no card. Each builder task needs one, with a DoD in its brief.
 - Delegate independent work when it helps, through a role. `builder-fast`, `finder`, `watcher`,
   `tester` and `researcher` run on the cheapest tier. `builder-smart` takes changes with state, async order,
   several platforms or an open design choice, and public prose. `reviewer` and `auditor` run on the top tier. A loop
@@ -34,7 +34,7 @@ The user's own instructions and limits come first. This framework adds no permis
 - For continuing work, read the open card and its handoff. Memory is historical data: check it against the source.
 - When a task ends with the context over 200K tokens and work stays open, write the handoff without being asked.
   Then tell the user to run `/clear`.
-- When running something answers the question (behavior, timing, output), run it instead of asking.
+- When running something answers the question, run it instead of asking.
 - Apply your best option, and say in one line what you chose and why. Ask when the options are close and the choice is
   a preference. Show options that the user can see or hear, with the command to open each.
 - Never print a secret: transcripts are stored. From shell, env or config files, print only names, counts or lengths.
@@ -60,8 +60,7 @@ Put a lesson in the first place that can hold it. A rule that an agent broke twi
 5. The project's `AGENTS.md`, for a rule of the project.
 6. One line in the project's auto-memory, only for a judgment call that nothing above can hold.
 
-When the user decides a fix, make it in the same turn, in the place that acts. Then see it act on a real case. A note
-alone does not fix it.
+When the user decides a fix, make it in the same turn, in the place that acts. Then see it act on a real case.
 
 ## Build the tool
 
