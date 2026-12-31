@@ -29,7 +29,7 @@ risk or request, rather than automatically repeating each card's checks.
 
 ## Briefs and Ownership
 
-Give the agent a concrete outcome, known paths or graph query, file ownership,
+Give the agent a concrete outcome, known paths or symbols, file ownership,
 constraints, focused verification, and an output shape. Scouts need a bounded
 question and a search budget; builders need a verification budget: targeted
 checks only. The main thread runs the full suite once, after integration. Either returns partial
