@@ -142,6 +142,35 @@ class BoardTests(unittest.TestCase):
         self.line()
         self.assertEqual(page.stat().st_mtime_ns, written, 'no change in the ledgers, no new page')
 
+    def next_turn(self, **event):
+        with mock.patch.object(board.sys, 'stdin', io.StringIO(board.json.dumps(event))):
+            return board.orchestrate('next', self.root)
+
+    def test_orchestrate_goes_on_until_each_card_is_done_or_blocked(self):
+        self.write('todo.md', '## [doing] A\n## [todo] B\n## [blocked] C\n- Assignee: user\n')
+        self.write('handoffs/old.md', '# Handoff\n')
+        self.assertEqual(self.next_turn(), '', 'no turn starts before the command')
+        self.assertIn('2 open cards', board.orchestrate('start', self.root))
+        self.assertEqual(self.next_turn(background_tasks=[{'type': 'subagent'}]), '')
+        self.assertEqual(board.json.loads(self.next_turn(background_tasks=[]))['decision'], 'block')
+        self.write('todo.md', '## [blocked] C\n- Assignee: user\n')
+        self.assertEqual(self.next_turn(), '')
+        self.write('todo.md', '## [todo] D\n')
+        self.assertEqual(self.next_turn(), '', 'a finished run stays off')
+
+    def test_orchestrate_stops_when_the_user_says_so_or_no_card_changes(self):
+        self.write('todo.md', '## [todo] A\n- [ ] one\n- [ ] two\n')
+        board.orchestrate('start', self.root)
+        board.orchestrate('stop', self.root)
+        self.assertEqual(self.next_turn(), '')
+        board.orchestrate('start', self.root)
+        turns = [self.next_turn() for _ in range(board.MAX_SAME)]
+        self.write('todo.md', '## [todo] A\n- [x] one\n- [ ] two\n')
+        turns += [self.next_turn() for _ in range(board.MAX_SAME)]
+        self.assertTrue(all('block' in turn for turn in turns), 'a finished step starts the count again')
+        self.assertIn('no card changed', self.next_turn())
+        self.assertEqual(self.next_turn(), '')
+
     def test_no_ledger_names_the_command_that_makes_one(self):
         empty = self.root.parent / 'empty'
         (empty / '.git').mkdir(parents=True)

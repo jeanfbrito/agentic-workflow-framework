@@ -32,7 +32,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 
 - **1 entry document** (`~/.claude/AGENTIC.md`) -- shared guidance imported via `CLAUDE.md`, with conditional references packaged inside the workflow skill.
 - **The subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
-- **The slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`, `/board`
+- **The slash commands** in `~/.claude/commands/`: `/agentic`, `/agentic-orchestrate`, `/init-agentic`, `/handoff`, `/board`
 - **The hook scripts** of `hooks/`, in `~/.claude/hooks/`, and **one `settings.json` hook entry** for each row of this table. The list of entries is `HOOKS` in `scripts/agentic-settings.py`.
 
   | Event | Hook | What it does |
@@ -306,6 +306,7 @@ project-root/
 |---|---|
 | `/agentic <task> [--tier=trivial\|medium\|full]` | Front door for any non-trivial task. Tier is inferred automatically. |
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
+| `/agentic-orchestrate [which cards, how many agents]` | Fan out subagents over the open cards, side by side, until each card is done or waits for you. `/agentic-orchestrate stop` ends the run. It also ends after 5 turns in which no card changed. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
 | `/board` | Show the cards of the project and its git worktrees as a kanban page: waiting for you, todo, doing, blocked and done. The agents move the cards as they work. |
 

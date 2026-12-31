@@ -24,7 +24,8 @@ does the work of one card and returns the result. It does not edit the board.
   give to a builder. `Assignee` names the agent.
 - Put each question to the user on a card with `Assignee: user`, not only in a handoff or a
   report. When the user asks what is left, name these cards first.
-- `/board` shows the columns as a page.
+- `/board` shows the columns as a page. `/agentic-orchestrate` works
+  through the open cards with agents side by side, until each one is done or blocked.
 
 ## Cards
 

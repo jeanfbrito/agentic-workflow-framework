@@ -6,8 +6,14 @@ It reads the ledgers in .localdev/workflow/ of the project and of its git worktr
 
 `board.py --line [folder]` is for a status line. It prints the [doing] card with its steps on one line, and nothing
 when there is none. When board.html exists and is older than the ledgers, it also writes that page again.
+
+`board.py --orchestrate start|stop|next` is for the command /agentic-orchestrate. `start` and `stop` turn a run on and off. `next` is the Stop
+hook of that command: it starts the next turn while the run is on and a card is open.
 """
+import hashlib
 import html
+import json
+import os
 import re
 import subprocess
 import sys
@@ -20,6 +26,7 @@ CARD = re.compile(r"^## \[(todo|doing|blocked|done)\]\s*(.*)")
 DATED = re.compile(r"^## (?:\[done\] )?(\d{4}-\d\d-\d\d)?(?: \d\d:\d\d)?[\s—–-]*(.*)")
 STEP = re.compile(r"^- \[([ xX])\] +(.+)", re.M)
 WAITING = re.compile(r"^- Assignee: *(?:the )?user\b", re.M | re.I)
+MAX_SAME = 5
 COLUMNS = {"waiting": "Waiting for you", "todo": "Todo", "doing": "Doing", "blocked": "Blocked", "done": "Done"}
 
 
@@ -105,6 +112,37 @@ def status_line(folder):
     return re.sub(r"[\x00-\x1f\x7f]", "", text)  # a ledger from a cloned repository must not control the terminal
 
 
+def orchestrate(action, folder):
+    """Turn a run of /agentic-orchestrate on or off, or answer its Stop hook. Return the text to print."""
+    run = folder / WORKFLOW / "orchestrate.json"
+    # A date marks a handoff with no card. It is no task.
+    cards = [f"[{column}] {title}" for column, title, date, _ in collect(folder)[0] if column in ("doing", "todo") and not date]
+    if action == "stop":
+        run.unlink(missing_ok=True)
+        return "The run is off."
+    if action == "start":
+        if cards:
+            run.write_text("{}", encoding="utf-8")
+        return "\n".join([f"The run is on. {len(cards)} open cards:", *cards]) if cards else "No open card. The run is off."
+    # shortcut: any background task holds the run, also a server that never ends. Read its type when that hurts.
+    if not run.is_file() or json.load(sys.stdin).get("background_tasks"):
+        return ""  # the end of a background task starts the next turn
+    if not cards:
+        run.unlink()
+        return ""
+    board = hashlib.sha256("".join(read(folder / WORKFLOW / name) for name in ("todo.md", "done.md")).encode()).hexdigest()
+    old = json.loads(read(run))
+    same = old.get("same", 0) + 1 if old.get("board") == board else 0
+    if same >= MAX_SAME:
+        run.unlink()
+        return json.dumps({"systemMessage": f"/agentic-orchestrate stopped: no card changed in {MAX_SAME} turns. {len(cards)} cards are open."})
+    run.write_text(json.dumps({"board": board, "same": same}), encoding="utf-8")
+    return json.dumps({"decision": "block", "reason": "The /agentic-orchestrate run is on, and these cards are open:\n" + "\n".join(cards) + (
+        "\nContinue as the orchestrator: start an agent, in its own worktree, for each card that shares no part with a "
+        "running one, and close the finished ones on the board. A card that needs the user or cannot continue becomes "
+        "[blocked], with the reason. If the user asked to stop, run board.py --orchestrate stop.")})
+
+
 def page(project, ledgers):
     """ledgers: a list of (label, cards, untagged)."""
     esc, columns, notes = html.escape, "", ""
@@ -153,6 +191,14 @@ def write_page(out, folders, project):
 
 
 def main(argv=()):
+    if argv[:1] == ["--orchestrate"]:
+        # The agent can stand in a worktree or a subfolder: the project folder of the session wins.
+        folders, _ = ledger_folders(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
+        if not folders:
+            sys.exit(0 if argv[1] == "next" else "No .localdev/workflow/ in this project. Run /init-agentic first.")
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(orchestrate(argv[1], folders[0]))
+        return
     line = argv[:1] == ["--line"]
     folders, project = ledger_folders(Path(argv[1] if line and argv[1:] else ".").resolve())
     if not folders:
