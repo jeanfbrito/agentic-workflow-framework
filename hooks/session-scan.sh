@@ -123,7 +123,7 @@ def main():
                 warn_block = [
                     "⚠️ Context was compacted/resumed mid-session. "
                     "In-flight cards below — do NOT re-dispatch builders that "
-                    "may still be running; check TaskList/ListAgents first."
+                    "may still be running; check ListAgents first."
                 ] + titles
                 add(warn_block)
             try:
