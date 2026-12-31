@@ -1,5 +1,5 @@
 ---
-description: Show the project's cards as a kanban page (todo, doing, blocked, done) in the browser.
+description: Show the project's cards as a kanban page (waiting for you, todo, doing, blocked, done) in the browser.
 ---
 
 From the project folder, run `python3 -I <root>/skills/agentic-workflow/scripts/board.py`. `<root>` is `~/.claude` in a

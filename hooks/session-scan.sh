@@ -206,6 +206,8 @@ def main():
                 card_lines = [clip(f"\U0001F4CB [{status}] {title}")]
                 j = i + 1
                 while j < n and not todo_lines[j].startswith("## "):
+                    if status == "blocked" and re.match(r"^- Assignee: *(?:the )?user\b", todo_lines[j], re.I):
+                        card_lines[0] = clip(f"\U0001F4CB [waits for the user] {title}")
                     am = re.match(r"^-\s*Attempts:\s*(.*)", todo_lines[j])
                     if am:
                         card_lines.append(clip(f"   Attempts: {am.group(1).strip()}"))

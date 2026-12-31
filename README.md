@@ -307,7 +307,7 @@ project-root/
 | `/agentic <task> [--tier=trivial\|medium\|full]` | Front door for any non-trivial task. Tier is inferred automatically. |
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
-| `/board` | Show the cards of the project and its git worktrees as a kanban page: todo, doing, blocked and done. The agents move the cards as they work. |
+| `/board` | Show the cards of the project and its git worktrees as a kanban page: waiting for you, todo, doing, blocked and done. The agents move the cards as they work. |
 
 ### Card in the status line
 

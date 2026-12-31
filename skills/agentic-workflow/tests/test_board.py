@@ -85,6 +85,13 @@ class BoardTests(unittest.TestCase):
         self.write('blockers.md', '# Active Blockers\n## 2026-01-01 10:00 — A\n- What I need: a decision\n')
         self.assertIn('What I need: a decision', board.collect(self.root)[0][0][3])
 
+    def test_a_blocked_card_of_the_user_has_its_own_column_first(self):
+        self.write('todo.md', '## [blocked] Vendor\n- Assignee: main-thread\n## [blocked] Decide\n- Assignee: the user\n'
+                              '## [blocked] Test it\n- Assignee: user\n## [todo] Later\n- Assignee: user\n')
+        self.assertEqual([card[:2] for card in self.cards()],
+                         [('blocked', 'Vendor'), ('waiting', 'Decide'), ('waiting', 'Test it'), ('todo', 'Later')])
+        self.assertTrue(self.run_in(self.root).startswith('Waiting for you 2, Todo 1, Doing 0, Blocked 1, Done 0'))
+
     def test_card_text_is_escaped(self):
         self.write('todo.md', '## [todo] <script>x</script>\n<img src=x>\n')
         html = board.page('proj', [('', *board.collect(self.root))])

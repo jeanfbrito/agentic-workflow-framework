@@ -14,6 +14,7 @@ does the work of one card and returns the result. It does not edit the board.
 | Todo | `todo.md`, `[todo]` | A task is waiting, or its work stopped with a handoff |
 | Doing | `todo.md`, `[doing]` | The work starts |
 | Blocked | `todo.md`, `[blocked]`, with a `blockers.md` entry | The task needs a decision or an external change |
+| Waiting for you | The same, with `Assignee: user` | Only the user can decide it or do it |
 | Done | `done.md` | The DoD passes |
 
 - When the user lists several tasks, write one card for each before you start.
@@ -21,6 +22,8 @@ does the work of one card and returns the result. It does not edit the board.
   for no other card, unless the user names one.
 - Keep one `[doing]` card for each agent that works, also for a small task that you
   give to a builder. `Assignee` names the agent.
+- Put each question to the user on a card with `Assignee: user`, not only in a handoff or a
+  report. When the user asks what is left, name these cards first.
 - `/board` shows the columns as a page.
 
 ## Cards

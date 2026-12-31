@@ -19,7 +19,8 @@ WORKFLOW = Path(".localdev", "workflow")
 CARD = re.compile(r"^## \[(todo|doing|blocked|done)\]\s*(.*)")
 DATED = re.compile(r"^## (?:\[done\] )?(\d{4}-\d\d-\d\d)?(?: \d\d:\d\d)?[\s—–-]*(.*)")
 STEP = re.compile(r"^- \[([ xX])\] +(.+)", re.M)
-COLUMNS = {"todo": "Todo", "doing": "Doing", "blocked": "Blocked", "done": "Done"}
+WAITING = re.compile(r"^- Assignee: *(?:the )?user\b", re.M | re.I)
+COLUMNS = {"waiting": "Waiting for you", "todo": "Todo", "doing": "Doing", "blocked": "Blocked", "done": "Done"}
 
 
 def read(path):
@@ -71,9 +72,10 @@ def collect(folder):
         if not match:
             untagged.append(head[3:])
             continue
+        column = "waiting" if match[1] == "blocked" and WAITING.search(body) else match[1]
         if match[1] == "blocked" and blockers:
             body += f"\n\nAll entries of blockers.md:\n{blockers}"
-        cards.append((match[1], match[2], "", body))
+        cards.append((column, match[2], "", body))
     linked = "\n".join(card[3] for card in cards)
     for path in sorted((ledger / "handoffs").glob("*.md")):
         if not re.search(r"(?<![\w.-])" + re.escape(path.name), linked):
@@ -129,10 +131,10 @@ def page(project, ledgers):
 *{{box-sizing:border-box}}body{{margin:0;padding:20px;background:var(--page);font:14px/1.4 system-ui,sans-serif}}
 h1{{font-size:18px;margin:0 0 14px}}h2{{font-size:14px;margin:2px 4px 10px}}
 small,b,p{{color:var(--dim);font-weight:400}}summary small{{display:block;font-size:12px}}
-main{{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:12px;overflow-x:auto;align-items:start}}
+main{{display:grid;grid-template-columns:repeat(5,minmax(220px,1fr));gap:12px;overflow-x:auto;align-items:start}}
 section{{background:var(--column);border-radius:8px;padding:10px;border-top:3px solid #8a93a3;
 max-height:calc(100vh - 80px);overflow-y:auto}}
-.doing{{border-color:#2b6cb0}}.blocked{{border-color:#c53030}}.done{{border-color:#2f855a}}
+.waiting{{border-color:#d69e2e}}.doing{{border-color:#2b6cb0}}.blocked{{border-color:#c53030}}.done{{border-color:#2f855a}}
 details{{background:var(--card);border-radius:6px;padding:8px 10px;margin:0 0 6px}}
 summary{{cursor:pointer;overflow-wrap:anywhere}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 ui-monospace,monospace}}

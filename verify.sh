@@ -656,6 +656,7 @@ cat > "$TMPDIR_SS/.localdev/workflow/todo.md" <<'EOF'
 # Todo
 
 ## [blocked] Cache backend
+- Assignee: user
 - Attempts: 0/2
 EOF
 (cd "$TMPDIR_SS" && echo '{"trigger":"auto"}' | bash "$SCRIPT_DIR/hooks/pre-compact.sh" >/dev/null 2>&1)
@@ -680,6 +681,11 @@ if [ "${SS_CHECK##* }" = "PASS" ]; then
   check "session-scan.sh injects standing.md verbatim, after the compaction notice (source=compact)" "$PASS"
 else
   check "session-scan.sh injects standing.md verbatim, after the compaction notice (source=compact)" "$FAIL"
+fi
+if printf '%s' "$SS_OUT" | grep -q '\[waits for the user\] Cache backend'; then
+  check "session-scan.sh marks a blocked card with 'Assignee: user' as waiting for the user" "$PASS"
+else
+  check "session-scan.sh marks a blocked card with 'Assignee: user' as waiting for the user" "$FAIL"
 fi
 # Orders longer than the digest: the digest names the file, so they are not lost.
 for ((i = 0; i < 300; i++)); do echo "$i. keep rule number $i"; done > "$TMPDIR_SS/.localdev/workflow/standing.md"
