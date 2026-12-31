@@ -4,9 +4,9 @@
 # times on findings that this check shows before the commit.
 #
 # Turn it on once per clone:   git config core.hooksPath .githooks
-# Program: $SHELLCHECK, default `shellcheck`. Not installed: warn, allow.
+# Program: $SHELLCHECK, default `shellcheck`. It does not run: warn, allow.
 # `pre-commit --all` does not look at the staged files, and it fails when the
-# program is not installed. The CI job runs that form, so the file list and
+# program does not run. The CI job runs that form, so the file list and
 # the flags are in this file only.
 # A finding that must stay: add a `# shellcheck disable=SCnnnn` line with the
 # reason above the code.
@@ -17,12 +17,13 @@ all=0
 [ "${1:-}" = "--all" ] && all=1
 sc="${SHELLCHECK:-shellcheck}"
 
-if ! command -v "$sc" >/dev/null 2>&1; then
+# A program can be on PATH and not start, such as a WinGet link in an SSH session.
+if ! "$sc" --version >/dev/null 2>&1; then
   if [ "$all" -eq 1 ]; then
-    echo "pre-commit: shellcheck not found ($sc)." >&2
+    echo "pre-commit: shellcheck does not run ($sc)." >&2
     exit 1
   fi
-  echo "pre-commit: shellcheck not found ($sc); staged scripts not checked." >&2
+  echo "pre-commit: shellcheck does not run ($sc); staged scripts not checked." >&2
   exit 0
 fi
 

@@ -1300,13 +1300,15 @@ cat > "$PC_DIR/good.sh" <<'PCEOF'
 echo "$1"
 PCEOF
 git -C "$PC_DIR" add good.sh
-(cd "$PC_DIR" && SHELLCHECK=/nonexistent bash "$PC_HOOK" >/dev/null 2>&1); PC_NOSC=$?
+printf '#!/bin/sh\nexit 126\n' > "$PC_DIR/no-start"; chmod +x "$PC_DIR/no-start"
+(cd "$PC_DIR" && SHELLCHECK=/nonexistent bash "$PC_HOOK" >/dev/null 2>&1 &&
+  SHELLCHECK="$PC_DIR/no-start" bash "$PC_HOOK" >/dev/null 2>&1); PC_NOSC=$?
 if [ "$PC_NOSC" -eq 0 ]; then
   check "pre-commit hook: without shellcheck, warns and allows the commit" "$PASS"
 else
   check "pre-commit hook: without shellcheck, warns and allows the commit (exit $PC_NOSC)" "$FAIL"
 fi
-if command -v "${SHELLCHECK:-shellcheck}" >/dev/null 2>&1; then
+if "${SHELLCHECK:-shellcheck}" --version >/dev/null 2>&1; then
   (cd "$PC_DIR" && bash "$PC_HOOK" >/dev/null 2>&1); PC_GOOD=$?
   git -C "$PC_DIR" add bad.sh
   PC_BAD_OUT=$(cd "$PC_DIR" && bash "$PC_HOOK" 2>&1); PC_BAD=$?
@@ -1316,7 +1318,7 @@ if command -v "${SHELLCHECK:-shellcheck}" >/dev/null 2>&1; then
     check "pre-commit hook: stops a staged script with a finding, passes a clean one (good=$PC_GOOD bad=$PC_BAD)" "$FAIL"
   fi
 else
-  echo "[-] pre-commit hook: shellcheck check skipped, shellcheck is not installed"
+  echo "[-] pre-commit hook: shellcheck check skipped, shellcheck does not run"
 fi
 rm -rf "$PC_DIR"
 
