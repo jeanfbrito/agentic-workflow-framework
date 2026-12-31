@@ -6,11 +6,11 @@
 # framework conventions would load twice.
 #
 # Claude Code caps the output of one hook at 10,000 characters. It replaces a
-# longer output with a file path and a 2,000-character preview. AGENTIC.md is
-# longer than the cap, so plugin.json runs this hook one time per part
-# (`part` = 1, 2, 3). The file is cut at `## ` headings, and each part holds as
-# many sections as fit in LIMIT bytes. A part number past the last part prints
-# nothing. verify.sh proves that the parts join to the full file and that each
+# longer output with a file path and a 2,000-character preview. AGENTIC.md fits
+# in one part now, and it was longer than the cap before. So plugin.json runs this
+# hook one time per part (`part` = 1, 2, 3). The file is cut at `## ` headings, and
+# each part holds as many sections as fit in LIMIT bytes. A part number past the
+# last part prints nothing. verify.sh proves that the parts join to the full file and that each
 # one is under the cap.
 
 set -euo pipefail

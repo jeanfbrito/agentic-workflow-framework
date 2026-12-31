@@ -319,7 +319,7 @@ echo "  Change it with: python3 $SKILL_REVIEW config --wiki-dir <path>"
 
 if [ "$JQ_MISSING" -eq 1 ]; then
   echo ""
-  echo "Optional: jq is not installed. The test-run advisor hook stays silent without it."
+  echo "Optional: jq is not installed. Most of the advisor hooks stay silent without it."
   if agentic_is_windows; then
     echo "  Install it with: winget install jqlang.jq (then open a new terminal)"
   else
