@@ -148,6 +148,11 @@ class RoleTest(HookTest):
         for role in {r for pair in named for r in pair if r}:
             self.assertIn(role, roles)
 
+    def test_the_advice_selects_the_builder_by_the_kind_of_change(self):
+        # "hard edits" sent a small change with async order to builder-fast.
+        text = self.advice(subagent_type="general-purpose")["additionalContext"]
+        self.assertRegex(text, r"builder-smart \(state, async order[^)]*open design choice\)")
+
 class SessionScanTest(HookTest):
     def test_old_handoffs_are_one_line(self):
         handoffs = self.project / ".localdev" / "workflow" / "handoffs"
