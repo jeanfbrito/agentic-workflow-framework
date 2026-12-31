@@ -148,10 +148,15 @@ class RoleTest(HookTest):
         for role in {r for pair in named for r in pair if r}:
             self.assertIn(role, roles)
 
-    def test_the_advice_selects_the_builder_by_the_kind_of_change(self):
-        # "hard edits" sent a small change with async order to builder-fast.
-        text = self.advice(subagent_type="general-purpose")["additionalContext"]
-        self.assertRegex(text, r"builder-smart \(state, async order[^)]*open design choice\)")
+    def test_each_file_gives_the_same_builder_split(self):
+        # The advice said "hard edits", and AGENTIC.md left out "several platforms".
+        for name in ("AGENTIC.md", "README.md", "agents/builder-fast.md", "agents/builder-smart.md",
+                     "hooks/role-advisor.sh", "skills/agentic-workflow/references/delegation.md"):
+            text = " ".join((HOOKS.parent / name).read_text(encoding="utf-8").split())
+            splits = text.split("state, async order")[1:]
+            self.assertTrue(splits, name)
+            for rest in splits:
+                self.assertTrue(rest.startswith(", several platforms or an open design choice"), f"{name}: {rest[:50]}")
 
 class SessionScanTest(HookTest):
     def test_old_handoffs_are_one_line(self):

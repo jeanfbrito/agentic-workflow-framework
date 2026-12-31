@@ -19,9 +19,10 @@ instructions come first. This framework adds no permissions.
 - Handle bounded work directly. Keep a card for work that continues in another session. For architectural or risky
   work, settle the design choices first and review the risky changes.
 - Delegate independent work when it helps, through a role, so cost is set once. `builder-fast`, `finder`, `watcher`,
-  `tester` and `researcher` run on the cheapest tier. `builder-smart` takes changes with state, async order or an
-  open design choice, and public prose. `reviewer` and `auditor` run on the top tier. A loop or batch that starts
-  many agents names the role of each, except when the loop's own skill runs its cycles on the session's model.
+  `tester` and `researcher` run on the cheapest tier. `builder-smart` takes changes with state, async order,
+  several platforms or an open design choice, and public prose. `reviewer` and `auditor` run on the top tier. A loop
+  or batch that starts many agents names the role of each, except when the loop's own skill runs its cycles on the
+  session's model.
 - Run independent agents at the same time. Builders run together only when their write scopes do not overlap.
 - An unattended loop needs a check that says when it is done, and a limit that stops it.
 - Keep the user's selected model. A multi-agent `Workflow` needs the user's explicit request or ultracode.
