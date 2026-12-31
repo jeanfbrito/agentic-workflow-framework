@@ -22,7 +22,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
 
 - **1 entry document** (`~/.claude/AGENTIC.md`) -- shared guidance imported via `CLAUDE.md`, with conditional references packaged inside the workflow skill.
 - **The subagent definitions** in `~/.claude/agents/`: planner, auditor, reviewer, builder-smart, builder-fast, finder, researcher, tester, watcher
-- **The slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`
+- **The slash commands** in `~/.claude/commands/`: `/agentic`, `/init-agentic`, `/handoff`, `/board`
 - **The hook scripts** of `hooks/`, in `~/.claude/hooks/`, and **one `settings.json` hook entry** for each row of this table. The list of entries is `HOOKS` in `scripts/agentic-settings.py`.
 
   | Event | Hook | What it does |
@@ -265,8 +265,9 @@ When a new model generation arrives, measure before you change a role:
 project-root/
 ├── .localdev/                      # add to .gitignore (not auto-ignored)
 │   └── workflow/
-│       ├── todo.md                 # open tasks + done criteria
-│       ├── done.md                 # completed work, in a project with no git remote
+│       ├── todo.md                 # open cards of the kanban: [todo], [doing], [blocked]
+│       ├── done.md                 # completed cards
+│       ├── board.html              # the page that /board writes
 │       ├── blockers.md             # unresolved ambiguity (halts work)
 │       ├── findings.md             # ephemeral intra-session discoveries
 │       └── handoffs/
@@ -284,6 +285,7 @@ project-root/
 | `/agentic <task> [--tier=trivial\|medium\|full]` | Front door for any non-trivial task. Tier is inferred automatically. |
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
+| `/board` | Show the project's cards as a kanban page: todo, doing, blocked and done. The agents move the cards as they work. |
 
 ---
 

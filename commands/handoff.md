@@ -3,15 +3,13 @@ description: Write a cross-session handoff for the current task, so the next ses
 argument-hint: [task-name]
 ---
 
-Write a handoff file to `.localdev/workflow/handoffs/$ARGUMENTS.md` (where `$ARGUMENTS` is the task name).
+Write `.localdev/workflow/handoffs/$ARGUMENTS.md`. If `$ARGUMENTS` is empty, make a short kebab-case name from the task. Do
+not ask for one.
 
-If `$ARGUMENTS` is empty, make a short kebab-case slug from the task (e.g., `notification-grouping`, `calendar-sync-fix`). Do not ask for a name.
-
-# Steps
-
-1. Ensure `.localdev/workflow/handoffs/` exists — if not, create it.
-2. If a handoff of the same task exists, update that file, also when its name differs from the slug. Ask the user only when the file with this name is about another task.
-3. Write (or update) the file from the current session's context, with this template:
+1. If this task has a handoff, update that file, also when its name differs. Ask the user only when the file with this
+   name is about another task.
+2. Write only what happened in this session, with exact paths, names and decisions. The next session starts from this
+   file. Leave out "Did not work" when nothing failed.
 
 ```markdown
 # <task>
@@ -36,10 +34,6 @@ Verified: <live|test|type-check|UNVERIFIED> @ <short-sha>
 - <path>
 ```
 
-# Rules
-
-- Fill in only what actually happened in this session. Do not fabricate or infer: the next session starts from this file.
-- Use concrete paths, function names, and specific decisions — not vague summaries.
-- Under "Did not work", list each approach that failed, so that the next session does not try it again. Leave the section out when nothing failed.
-- If there are no open questions, write "None" — don't invent any.
-- Report the path you wrote to.
+3. In `todo.md`, set the card of the task to `[todo]`, or to `[blocked]` with a `blockers.md` entry, and add the line `- Handoff: <path>`. If the task has no
+   card, add one.
+4. Report the path.

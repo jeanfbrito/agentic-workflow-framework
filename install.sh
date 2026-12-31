@@ -344,6 +344,7 @@ echo "  /agentic <task>         Front door for any non-trivial task. Tier is inf
 echo "                          use --tier=trivial|medium|full to override."
 echo "  /init-agentic           Scaffold .localdev/workflow/ in the current project."
 echo "  /handoff <name>         Write a cross-session handoff from current context."
+echo "  /board                  Show the project's cards as a kanban page."
 echo "  /skill-review           Weekly review: which skills to keep, merge, promote or retire."
 echo ""
 echo "  Handle scoped work directly; use planning and delegation when useful."

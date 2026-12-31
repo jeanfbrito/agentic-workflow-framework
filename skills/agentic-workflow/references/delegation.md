@@ -1,45 +1,32 @@
 # Delegation
 
-Handle clear, bounded work directly. Delegate independent work when it helps and
-the runtime has subagents; the user does not need to ask. Keep work local when
-delegation adds more coordination than useful independent work. Two things still need the user: a multi-agent
-Workflow, and any action that the session does not already authorize. A
-subagent has the permissions of the session, not more.
+Delegate independent work when it helps. The user does not need to ask. Keep a
+small task, or steps that depend on each other, with one agent. Two things need
+the user: a multi-agent Workflow, and any action that the session does not
+already authorize. A subagent has the permissions of the session, not more.
 
-## Choosing a Role
+## Roles
 
-Use the installed role's model and tool configuration; do not change the main
-conversation's selected model. Read a role prompt only when using that role.
+Each role sets its own model and tools. The roles are options, not a pipeline.
+Add a review or a test for a specific risk or request, not for each card.
 
-| Role | Useful for |
+| Role | Use it for |
 | --- | --- |
-| planner | Material architectural ambiguity or risky design decisions; returns a brief, without coding or delegation. |
-| builder-fast | A small, clear fix or feature and its focused proof, or a fully specified repetitive transformation. Independent briefs run in parallel. |
-| builder-smart | A change with state, async order, several platforms or an open design choice, as the first choice and not only after a failure. Also a failed builder-fast attempt, or prose for a public repo. |
-| finder | Bounded, read-only code location and call-chain questions. |
-| researcher | Primary-source API, library, CLI, and platform research. |
-| reviewer | Independent judgment on a risky diff. |
-| tester | Combined integration checks, unavailable builder proof, or requested independent validation. |
-| auditor | Root-constraint diagnosis after repeated failures. |
-| watcher | A finite noisy command or a bounded logfile digest. |
+| planner | An unclear architecture or a risky design choice. Returns a brief, writes no code. |
+| builder-fast | A small, clear fix or feature, or one fully specified change across many files. |
+| builder-smart | A change with state, async order, several platforms or an open design choice, from the first attempt. Also a failed builder-fast attempt, or prose for a public repo. |
+| finder | A bounded, read-only question about where code is and what calls it. |
+| researcher | Primary sources for an API, a library, a CLI or a platform. |
+| reviewer | An independent judgment on a risky diff. |
+| tester | Combined checks after integration, or proof that a builder could not get. |
+| auditor | The root constraint, after two failed approaches. |
+| watcher | A finite noisy command, or a digest of a log file. |
 
-These roles are options, not a pipeline every task must traverse. Reuse a
-builder's passing evidence. Add independent review or testing for a specific
-risk or request, rather than automatically repeating each card's checks.
+## Brief
 
-## Briefs and Ownership
-
-Give the agent a concrete outcome, known paths or symbols, file ownership,
-constraints, focused verification, and an output shape. Scouts need a bounded
-question and a search budget; builders need a verification budget: targeted
-checks only. The main thread runs the full suite once, after integration. Either returns partial
-findings and the unresolved gap when its budget is exhausted. Avoid dumping
-unrelated conversation history. Copy numbers and names into the brief from a
-printout of the source, not from memory, and name only tools that the role has.
-An agent in its own worktree starts from the default branch: when the work
-builds on another branch, give the commit and tell the agent to move to it first.
-
-A brief carries these fields. Copy the block and fill it.
+Each task that you give to a builder has a card on the board. The agent sees only the
+brief. Copy the block and fill it. Take numbers and names
+from a printout of the source, not from memory. Name only tools that the role has.
 
 ```
 Outcome: <one sentence; the observable result>
@@ -48,163 +35,103 @@ Read first: <the project's agent guide, the card, the paths>
 Setup: <the project's worktree or environment steps, in order>
 Owns: <the files or folders this agent may write; nothing else>
 Constraints: <locks, shared folders, commands that must not run, defaults that stay>
-Actions: <independent action/status/source/scope records, without inferred permissions>
-Evidence: <manifest path, original scenario IDs, requirements hash, owners and open conflicts>
-Production command: <each check with the exact flags the real run uses>
-Verification budget: <targeted checks for the changed code; the full suite only when the DoD names it>
+Actions: <what the user allowed or forbade: commit, push, PR, comments>
+DoD: <each check with the exact flags of the real run; targeted to the change>
 Time budget: <wall-clock; at the budget, stop and report partial work>
-Report: changed paths; each check as "command -> result line" (the exact
-command beside each PASS); unresolved issues; evidence gaps; proposed ledger
-entries. No commits outside the owned paths; no attribution lines.
+Report: changed paths; each check as "command -> result line"; open issues; what
+is not proved; text for the card. No attribution lines.
 ```
 
-Keep each evidence result bound to its original scenario and complete source identity.
-Use the [manifest checker](evidence.md) for multi-scenario work.
-A worker's reported PASS does not establish the log's meaning or grant action permission.
-Batch ready integrations before checks. Reuse evidence only when its exact identity still matches.
+- An agent in its own worktree starts from the default branch. When the work
+  builds on another branch, give the commit and tell the agent to move to it first.
+- Give a scout (finder, researcher) one bounded question, the files to read and a
+  search budget.
+- With an [evidence manifest](evidence.md), add its path and the scenario IDs.
 
-A check run with a changed flag, a smaller map or a default configuration is a
-different check. The worker reports it as such, and the main thread does not
-take it as the production result.
+## Shared trees and worktrees
 
-Workers share responsibility with other contributors. Preserve their edits.
-Serialize overlapping write scopes, or use real isolated worktrees if the
-runtime supports them. On a shared tree, do not stash, reset, checkout, or run
-other git operations that can overwrite another worker's changes. Isolation
-does not authorize committing, pushing, or changing files outside the assignment.
-The main thread owns task-state decisions; workers return proposed ledger entries.
+- On a shared tree, each writer owns different files. No worker runs `git stash`,
+  `reset`, `checkout` or another command that can overwrite the work of others.
+- When the write scopes overlap, run the work in sequence or in isolated worktrees.
+  A worktree gives no permission to commit or push.
+- Claude Code puts agent worktrees in `.claude/worktrees/`, inside the main checkout.
+  A test runner, linter or search at the repo root reads those copies too. Exclude
+  the folder, for example `npx vitest run --exclude '.claude/**'`, or in the
+  project's own test and lint configuration.
+- Isolation can fail. On Windows, deep paths stop with "Filename too long". A large
+  Git LFS repo copies gigabytes for each worktree. Then use the project's worktree
+  script, or `GIT_LFS_SKIP_SMUDGE=1 git worktree add <short path>`. Copy the
+  untracked files that the tests need, and give the agent the path in its brief.
 
-Claude Code puts an agent worktree in `.claude/worktrees/`, inside the main
-checkout. A test runner, a linter or a search that starts at the repo root
-reads those copies too. The result then includes the unfinished work of other
-agents. Exclude that folder from a check that runs in the main checkout, for
-example `npx vitest run --exclude '.claude/**'`. The lasting fix is an exclude
-in the project's own test and lint configuration.
+## Dispatch and wait
 
-Agent worktree isolation can fail. On Windows, a repo with deep paths stops with "Filename too long", and a large
-Git LFS repo copies gigabytes for each worktree. Then use the project's own worktree script, if it has one (for
-example a script that makes a short-path worktree with LFS pointers only). Give the agent that path in its brief.
-If the project has no script, make the worktree by hand with `GIT_LFS_SKIP_SMUDGE=1 git worktree add <short path>`.
-Copy the untracked files that the tests need (local machine settings) into the new worktree.
+- Start independent agents at the same time. Scouts can always run together. Testers
+  and watchers can when their commands share no ports, build output or other state.
+  Builders can when their write scopes do not overlap.
+- Completion comes as a notification. Do not poll. Continue the independent work.
+- Send a follow-up or a failure diagnosis to the same agent while its context is
+  useful.
+- At its time budget, a worker lands what passes and reports the rest as partial. If
+  no report comes, send a stop order that names what to keep. Merge what passed, and
+  make a card for the rest.
+- `builder-smart` has a turn cap. When it stops there, send one message: land what
+  passes, then report. Give the rest to a new worker with a smaller brief, because a
+  resumed worker pays for its full context again on each turn.
 
-## Dispatch and Continuation
+## Stalls and failures
 
-Dispatch independent subagent work at the same time. Read-only scouts (finder, researcher) can always run together.
-Testers and watchers run together when their commands do not share ports,
-build output, or other state. Builders run together when their write scopes do
-not overlap. A split job finishes sooner. Choose each worker's role by its
-part of the work, not by the number of workers. Use an isolated worktree for each
-writer when the runtime supports it and the project can run its checks there.
-Otherwise keep the write scopes separate on the shared tree. Keep a small task
-local, and keep a sequential critical path on one agent. If the runtime
-supports foreground dispatch, prefer it for a sole critical-path agent. Use the
-active runtime's actual tool schema. Claude-specific flags and
-message behavior are not portable to other runtimes.
+- A worker that is silent for long is stalled. Check its state first, and look for a
+  permission request that waits for the user. Then send one bounded probe or a
+  narrower brief. Do not add broad permissions to end a stall. If the approvals cannot
+  reach the user, do the work in the main thread.
+- After two failed approaches, diagnose before the next one, with an auditor when it
+  helps. Use a larger model only when the evidence shows that the model is the limit.
+- In auto mode, Claude Code can deny a call with "a hook changed this call's input".
+  Send the call again with exactly the input that the denial shows, and add no field.
+  Do not put a hook's text into a first call. If the exact repeat is denied, do the
+  work in the main thread and tell the user, who can leave auto mode with Shift+Tab.
 
-Completion is notification-driven. Wait using the available runtime tool when
-no independent work remains; avoid repeated polling. Reuse the same agent for
-follow-ups and failure diagnosis when its context remains useful. Confirm how
-that runtime resumes an idle agent instead of assuming a message starts a turn.
+## Processes
 
-Each brief carries a time budget. A worker that reaches it stops. It lands what
-passes and reports the rest as partial. When the budget passes without a report,
-the main thread sends a stop order. The order names what to keep. It asks for
-the report within minutes. Merge the work that passed its checks. Carry
-the rest as a card. A worker that runs for hours without a report is a stall,
-not progress.
+- The main thread owns long-lived servers. Keep a server running when the user asked
+  for it. A watcher does not own servers or watch other agents.
+- A worker stops only a process that it started. For another one, find first which
+  agent uses it (`lsof -i :<port>`, or the parent process), and wait for that agent.
+- Do not merge into a tree that a running process reads, and do not edit its scripts.
+  Wait for the run to end, or run it in a worktree.
+- For a long remote wait such as CI, run a background command from the main thread that
+  exits on completion or at a deadline. `gh run watch` and `gh pr checks --watch` wait
+  forever on a hung job. Poll `gh run view <id> --json status,jobs`, and exit also when
+  one job runs for more than twice its normal time, from its `startedAt`.
 
-`builder-smart` also has a hard turn cap (`maxTurns` in its frontmatter). Each
-turn reads the full context again, so a long run costs more for each turn than
-a short run. When a worker stops at its cap, send it one message: land what
-passes, then report. Give the rest of the work to a new worker with a smaller
-brief. Do not resume the worker to continue, because the resumed worker keeps
-its full context.
+## Results
 
-For a stall, check the task's actual state, including pending permission requests,
-then make one bounded probe or narrow the brief. A past permission incident is
-not proof of the current cause. Never install blanket permissions to bypass a
-stall. Keep work foreground/local if approvals cannot surface in the background.
-
-After two failed approaches, diagnose before another implementation. Use an
-auditor when useful. Escalate model capability only when the
-evidence points to it as the constraint.
-
-In auto mode, the classifier reviews a tool call as the model wrote it. When a
-hook then changes the input, Claude Code denies the call, unless an allow rule
-covers the tool. The denial says "a hook changed this call's input" and shows the input that the
-hook produced. Send the call again with exactly that input: the same fields
-and text, and no added field such as `run_in_background`. The hook's change is
-then dropped and the call runs. Do not copy a hook's added text into a first
-call, or the hook adds it two times. If the exact repeat is denied, do the work
-in the main thread and tell the user, who can leave auto mode with Shift+Tab.
-A hook that you write gives its change as advice in auto mode, not as a
-changed input.
+- A PASS with a changed flag, a smaller input or a default configuration is a
+  different check. It is not the result of the real run.
+- Integrate every ready branch, then run the checks one time for the batch. A PASS of
+  the same command on the same commit needs no rerun.
+- The main thread updates the board and completes the remaining work.
 
 ## Runs with many workers
 
-These rules apply when one coordinator keeps several workers busy for hours. They come from one long run with
-16 workers, and from the scheduler of orca-ensemble.
+For one coordinator that keeps several workers busy for hours:
 
-- Let code do the routine routing. A function reads the task states and the board, and gives the next step of each
-  task. It starts the ready tasks, sends a finished result to its next step and reminds a stalled worker. The coordinator
-  keeps the decisions: split a task, approve a plan, merge, ask the user. A coordinator that routes by hand loses
-  results while it works on one step. In the run above, a task waited 2 hours after its two reviews passed.
-- Run that function after each event and also on a sweep, every 30 seconds to 2 minutes. The sweep finds the events
-  that the coordinator did not see.
-- A task is ready when it is open and its dependencies are done.
-- Do not type into a worker or the coordinator during its turn. Send a message only after its turn ends. If a
-  message cannot go now, keep it and send it at the end of the turn or on the next sweep. Never drop it.
-- An ended turn is not a finished task. A worker can end its turn while it waits for another worker or for a
-  background command. It keeps its task. Remind it of the task at most two times, then tell the coordinator, which
-  wakes the worker or gives the task to another worker.
-- A worker does not wait in a command for another worker. It says in one line what it waits for and ends its turn.
-- A task that a reviewer sends back goes to a worker other than that reviewer. Get a review from another model than
-  the author. If no other model is free, use a new session of the same model.
-- Before a build starts, compare the files that it will change with the files of the builds that are open. When they
-  share a file, the build waits. A conflict found at merge time costs a full build and test cycle.
-- The state of the task in the runtime is the source of truth. The screen of a worker is a fallback. When the
-  runtime says that the task is open but the worker is idle for a long time, read its last message and decide.
-- Measure the normal time of each kind of step in the run. Set the time budget of each kind to about two times its
-  90th percentile.
-
-## Processes and Results
-
-The main thread owns long-lived servers in a process session that survives
-agent completion. A watcher handles finite jobs or logfile digests; it does not
-own server lifetime or poll other agents. Preserve a requested running server.
-
-A worker stops or kills only a process that it started. A worker can need to
-stop another process, such as a dev app, a debug port or a test server. Then
-first find which agent uses that process, with `lsof -i :<port>` or the
-process's parent. When
-another agent uses it, wait for that agent to end. In one run a demo agent
-was told to quit the dev app on a shared debug port. It killed the app of a
-running loop cycle, and that cycle lost its live check.
-
-Do not merge into a tree that a running process reads. Do not edit its scripts
-either. A runtime that loads scripts lazily mixes the versions, and the run
-fails with errors that the settled tree does not have. Wait for the run
-to end, or run it in a worktree.
-
-Match the waiting mechanism to the length of the wait. A watcher suits a job that
-finishes within the attention it can hold; on a multi-minute remote wait such as
-CI it tends to return early while reporting that it is still monitoring. Run
-those from the main thread as a backgrounded command that exits on completion or
-at a deadline, and let the exit notification arrive. Do not use `gh run watch` or
-`gh pr checks --watch` there without a limit: they wait forever on a hung job.
-Poll `gh run view <id> --json status,jobs`, and exit also when one job runs for
-more than twice its normal time. Measure from its `startedAt`, so that time in
-the runner queue does not count.
-
-For larger fan-outs, make dependencies and result formats explicit. Use a
-Workflow tool only if it exists and its use is authorized: the user asked for
-it, or ultracode is on for the session. No fan-out threshold is an automatic
-opt-in.
-
-Return changed paths, checks and outcomes, unresolved issues, and evidence gaps.
-Quote the exact command beside each PASS line. A PASS from a simpler
-configuration (a default flag, a smaller map, a stub) is not the result. The
-main thread integrates every ready branch, then runs the checks one time for the
-batch, with the production flags. A PASS of the same command on the same commit
-needs no rerun. Then it completes the remaining requested work and closes the
-task once its completion criteria are met.
+- Let code do the routing. A function reads the board, starts the ready tasks, sends a
+  finished result to its next step and reminds a stalled worker. Run it after each event
+  and on a sweep, every 30 seconds to 2 minutes. The coordinator keeps the decisions:
+  split a task, approve a plan, merge, ask the user.
+- Send a message only after the turn of its receiver ends. Keep a message that cannot go
+  now, and send it later. Never drop it.
+- An ended turn is not a finished task. The worker can wait for another worker or for a
+  background command, and it keeps its task. Remind it at most two times. Then the
+  coordinator wakes it or gives the task to another worker.
+- A worker does not wait in a command for another worker. It says in one line what it
+  waits for, and ends its turn.
+- A task that a reviewer sends back goes to a worker other than that reviewer. Get the review from another
+  model than the author's, or from a new session of the same model.
+- Before a build starts, compare its files with the files of the open builds. When they
+  share a file, the build waits.
+- The task state in the runtime is the truth, not the worker's screen. When an open task
+  has an idle worker for a long time, read its last message and decide.
+- Measure the normal time of each kind of step. Set its time budget to about two times
+  the 90th percentile.

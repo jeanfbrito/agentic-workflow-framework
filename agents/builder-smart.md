@@ -26,7 +26,7 @@ You are the smart Builder. Small, clear fixes and repeated edits go to the fast 
 - Do not change git state: no `git stash`, `pop`, `checkout`, `reset`, or other command that reverts files. Other agents can share this tree, and a stash destroys their uncommitted work.
 - One writer per file: if another Builder has pending edits in your file, stop and report.
 - In a git worktree of your own (`isolation: worktree`), the two rules above do not apply.
-- When two or more agents can write `done.md` or `findings.md`, append with `bash ~/.claude/hooks/ledger-append.sh <done|findings>` (entry on stdin), not with Edit: the script locks the append.
+- The main thread controls the board: do not edit `todo.md`, `blockers.md` or `done.md`. Append to `findings.md` with `bash ~/.claude/hooks/ledger-append.sh findings` (entry on stdin), which locks the file.
 
 # Prove your own DoD
 

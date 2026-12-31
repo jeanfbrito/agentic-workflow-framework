@@ -1,222 +1,93 @@
-# Evidence and Action Records
+# Evidence manifest
 
-Use one manifest for a delivery that spans scenarios, repositories, or sessions.
-Keep the original requirements in a separate JSON file.
-Use the manifest to link reported results to the exact source and conditions.
-The checker reads local files and Git state. It does not run recorded commands.
-
-## Run the checker
+Use one manifest for a delivery across scenarios, repositories or sessions. It links
+each reported result to the exact source and conditions of its run.
 
 ```bash
 python3 -I <skill>/scripts/evidence.py check <manifest.json> --json
 ```
 
-The checker writes one JSON object to stdout. It does not write files.
-
 | Exit | Status | Meaning |
 | --- | --- | --- |
-| 0 | `PASS` | The declared coverage and measured identity checks pass. |
-| 1 | `FAIL` | The schema, identity, result, or approval record has a contradiction. |
-| 2 | `UNVERIFIED` | A required scenario, log, artifact, or inspection is unavailable. |
+| 0 | `PASS` | The declared coverage and the identity checks pass. |
+| 1 | `FAIL` | The schema, an identity, a result or an approval has a contradiction. |
+| 2 | `UNVERIFIED` | A required scenario, log, artifact or inspection is missing. |
 
-`FAIL` takes precedence over `UNVERIFIED`. Invalid CLI arguments use exit 2.
-A missing required row cannot produce `PASS`. An empty original scenario list is invalid.
-Unknown fields, duplicate IDs, duplicate JSON keys, and unsupported statuses fail.
+`FAIL` takes precedence over `UNVERIFIED`.
 
-The report separates these fields:
+[evidence.schema.json](evidence.schema.json) has the fields and the allowed values:
+`$defs.requirements` for the requirements file and `$defs.manifest` for the manifest.
+Unknown fields fail. [The example](evidence.example.json) shows both in one wrapper,
+which is not itself a manifest.
 
-- `measured`: current repository identity, checker runtime, selected environment variables, and file hashes.
-- `reported`: scenario statuses, action permissions, decisions, conflicts, and owners.
-- `failures`: contradictions that produce `FAIL`.
-- `unverified`: missing evidence or unresolved conflicts.
-- `limits`: the boundary of the check.
+## 1. Requirements, before any evidence
 
-`PASS` does not prove that a command ran or that a log describes a real test.
-The checker cannot judge arbitrary logs, approve security, or grant permission.
-A report of authorization is not authorization itself.
-Check the cited user message or policy before each action.
+Write the original request to a separate JSON file, outside the measured source paths.
+Keep its SHA-256 on the card: the checker cannot detect a change of both the file and
+the hash.
 
-## Version 1 schema
+- One scenario for each claim and platform. A browser result does not prove a Desktop
+  scenario, and a synthetic result does not prove an application or installed one.
+- `source_paths` covers what the checks depend on: lock files, runner configuration,
+  generated inputs, and ignored files by their explicit path. The checker cannot find a
+  path that you leave out.
+- Put no secret in the `environment` map. Use null for a variable that is absent.
+- One permission entry for each of the seven actions, with its source. `not-requested` is
+  not a prohibition. A closed PR does not cancel an authorized commit or push.
 
-[evidence.schema.json](evidence.schema.json) defines the closed JSON Schema.
-The CLI checks its supported schema rules with the Python standard library.
-Both documents require the integer `schema_version: 1`.
-Use `$defs.manifest` for a manifest and `$defs.requirements` for original requirements.
-All object fields are required unless the schema states otherwise.
-No object accepts unknown fields. Environment maps accept named variables.
+## 2. Run and record
 
-[The example](evidence.example.json) shows both documents in one teaching wrapper.
-The wrapper is not a manifest. Its placeholder hashes do not represent valid evidence.
-The executable tests create complete documents in temporary Git repositories.
+1. Integrate the ready batch.
+2. Measure the source identity with `repository_identity(root, base, source_paths)` and
+   `runtime_identity()`. Import them from `evidence.py` by absolute path, with `importlib.util`
+   under `python3 -I`.
+3. Run the exact commands with the project's runner. The checker runs nothing.
+4. Keep each log, and measure the identity again. If the source changed during the run,
+   the evidence is not valid.
+5. Write the manifest and run the checker.
 
-### Original requirements
+An identity hash is the SHA-256 of
+`json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()`.
+`repository_sha256` is that hash of the complete `repository` object. An installed claim
+needs an artifact whose `source_identity_sha256` is the same hash.
 
-Record the following fields before collecting evidence:
+For a server that stays up, put its identity in the log. A reviewer checks that it runs
+the recorded source.
 
-- `delivery`: a stable delivery ID.
-- `source`: the request or decision that defines the delivery.
-- `source_paths`: literal repository-relative files or directories relevant to the checks.
-- `scenarios`: the nonempty original scenario matrix.
-- `permissions`: one entry for each independent action.
-- `owners`: named owners with scope and source.
-- `decisions`: existing decisions that the delivery must preserve.
-- `conflicts`: existing conflicts with their sources and owners.
+## 3. Matrix, scope and conflicts
 
-Each scenario records these fields:
+- Keep one row for each original scenario. When a run is not possible, use `UNVERIFIED`,
+  null evidence and the reason. A failed installation is `UNVERIFIED`, not a product failure.
+- To reduce the scope, keep the row as `EXCLUDED` with a reason, null evidence and the ID of
+  an approved `scope-reduction` decision. That decision lists the scenario, and its source is
+  a user instruction or an accepted proposal.
+- Copy the original decisions, conflicts, owners and permissions without changes. For a new
+  instruction, keep the old requirements file and write a revised one that cites the new source.
+- An open conflict gives `UNVERIFIED`. To close it, set its status to `resolved` and its
+  `decision` to the ID of an approved `conflict-resolution` decision. Its sources and owner stay.
+- In the report, list each `UNVERIFIED` and each `EXCLUDED` row.
 
-| Field | Meaning |
-| --- | --- |
-| `id` | Stable ID from the original request. |
-| `platform` | Required platform, such as browser or macOS. |
-| `claim` | The exact observable result that the scenario must support. |
-| `owner` | An ID from `owners`. |
-| `command` | Exact `argv` array and absolute `cwd`. |
-| `runtime` | Exact product runtime and version, as reported by the runner. |
-| `environment` | Relevant environment variable names and exact values. Use null for an absent variable. |
-| `provenance` | `source`, `unit`, `contract`, `synthetic`, `application`, or `installed`. |
-| `artifact_required` | Whether this claim needs an artifact file. |
+## Reuse
 
-Include successful reset and canceled reset as different scenarios when both are required.
-Do not replace a browser scenario with a Desktop result.
-Use explicit source paths for ignored inputs that affect the result.
-Include dependency locks, runner configuration, generated inputs, and direct dependencies when relevant.
-The checker cannot infer which files or environment variables matter.
-Do not place secrets in the environment map.
+Reuse a result only when its full identity still matches: source with dirty and staged
+content, command, runtime, environment, provenance and log. The same commit alone is not
+enough. When one claim fails, repeat only that claim.
 
-Keep the requirements file outside the measured source paths.
-Preserve its initial hash in the task card or another trusted record.
-The manifest stores its absolute path and SHA-256 in `requirements`.
-The checker detects a changed file against that hash.
-It cannot detect someone replacing both the requirements and their trusted hash.
-This is an integrity check, not a signature or a permission system.
+## Stacks
 
-### Independent action permissions
+Each node of a stack needs its own manifest with a checker `PASS`:
 
-Record all seven actions: `implement`, `commit`, `push`, `pr-state`, `comment`, `resolve-thread`, and `merge`.
-Each entry has `action`, `status`, `source`, and `scope`.
-Statuses are `authorized`, `prohibited`, `not-requested`, or `pending`.
-A source has `kind` and `reference`.
-Source kinds are `user`, `accepted-agent-proposal`, `policy`, `not-requested`, or `reported`.
-An authorized entry requires a user, accepted proposal, or policy source.
-The checker checks that record, not the truth of its source.
+- The worktree equals `repository.realpath`, and the full head equals `repository.commit`.
+- Each `required_commands` entry equals the complete `command` of a scenario, and its row is
+  `PASS`, not `EXCLUDED`.
+- The row has the hash of the complete repository identity, and the runtime and the
+  environment of the node.
+- A packaged check has an artifact.
 
-Copy the original permission entries into the manifest without changes.
-Do not turn `not-requested` into a user prohibition.
-A closed PR can coexist with separately authorized commit and push actions.
-A passing evidence report does not authorize either action.
-For a new user instruction, preserve the previous record before creating revised requirements.
-Cite the new instruction and the affected scope.
-Do not rewrite the history of who proposed a restriction.
+Never search a log or free text for a SHA. To bind the result to the final commit and to
+external inputs, use [publication evidence](publication-evidence.md).
 
-### Repository and execution identity
+## Limits
 
-`repository` contains these fields:
-
-- `realpath`: absolute Git worktree root after symlink resolution.
-- `branch`: current short branch name, or `DETACHED`.
-- `base`: full base commit ID, not a branch name.
-- `commit`: full current commit ID.
-- `index_sha256`: SHA-256 of relevant staged entries.
-- `inputs`: sorted relevant file paths, SHA-256 values, and modes.
-- `dirty`: sorted relevant dirty paths, porcelain status, SHA-256 values, and modes.
-
-A missing file has null `sha256` and mode `missing`.
-Regular file modes are `file` or `executable`.
-The schema reserves `symlink`, but this version reports source symlinks and submodules as `UNVERIFIED`.
-It does not follow them as source inputs.
-The checker includes tracked files and nonignored untracked files under declared directories.
-It also includes explicitly named ignored files.
-
-The staged digest covers the bytes from this fixed, read-only Git command:
-
-```bash
-git ls-files --stage -z -- ':(literal)<source-path>'
-```
-
-Include one literal path argument for each declared path, in its declared order.
-The Python helper `repository_identity(root, base, source_paths)` measures the complete object.
-The helper does not run scenario commands.
-`runtime_identity()` measures Python version, executable realpath, operating system, and machine architecture.
-A producer can import these helpers by absolute file path with `importlib.util` under `python3 -I`.
-
-An identity hash is SHA-256 of UTF-8 JSON with these Python encoding options:
-
-```python
-json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()
-```
-
-Each evidence record contains these fields:
-
-- `repository_sha256`: the identity hash of the complete recorded `repository` object.
-- `checker_runtime`: the exact recorded `runtime_identity()` object.
-- `command`, `runtime`, `environment`, and `provenance`: exact copies of the anchored scenario fields.
-- `result`: `PASS`, `FAIL`, or `UNVERIFIED`.
-- `exit_code`: the reported integer process result, or null when unavailable.
-- `log`: an existing absolute file path and its SHA-256.
-- `artifact`: null or an existing file with `path`, `sha256`, and `source_identity_sha256`.
-
-`PASS` requires reported exit code zero and an unchanged existing log.
-An installed claim always requires an artifact.
-An artifact source identity must equal `repository_sha256`.
-The checker measures the artifact bytes but cannot establish how someone built them.
-A synthetic result cannot support an application or installed scenario.
-The product runtime string remains reported. The checker does not launch a product to inspect its version.
-For persistent servers, record the actual server identity in the runner log and the relevant environment fields.
-A reviewer must check that the server uses the recorded source.
-
-### Matrix, decisions, and conflicts
-
-`matrix` retains one row per original scenario ID, including missing or excluded work.
-Each row has `id`, `status`, `reason`, `decision`, and `evidence`.
-Statuses are `PASS`, `FAIL`, `UNVERIFIED`, and `EXCLUDED`.
-Use null evidence when a required run is unavailable.
-List every `UNVERIFIED` row in the completion report.
-
-A scope reduction keeps the original scenario and its row.
-Use `EXCLUDED`, a reason, null evidence, and a decision ID.
-The decision must have kind `scope-reduction`, status `approved`, and the scenario ID in `scenarios`.
-Its source must cite a user instruction or an accepted agent proposal.
-The report preserves the exclusion. It does not claim the original full scope passed.
-
-Decisions record `id`, `kind`, `status`, `source`, `owner`, `scenarios`, and `summary`.
-Kinds are `decision`, `scope-reduction`, or `conflict-resolution`.
-Statuses are `approved`, `pending`, or `rejected`.
-Conflicts record `id`, at least two `sources`, `owner`, `status`, and `decision`.
-Original decisions cannot disappear or change in the manifest.
-Original conflicts keep their sources and owners. An open conflict can gain an explicit resolution.
-An open conflict produces `UNVERIFIED`.
-A resolved conflict requires an approved decision of kind `conflict-resolution`.
-Record the current behavior and conflicting source before asking for a new decision.
-
-## Batch checks and reuse
-
-1. Integrate the ready batch before running its checks.
-2. Capture the original scenarios and exact production commands.
-3. Measure source identity and conditions before the run.
-4. Run the commands through the authorized project runner, not through this checker.
-5. Preserve each command's result and existing log.
-6. Measure source identity again after the run.
-7. Reject the evidence if relevant source or conditions changed during the run.
-8. Run this checker against the completed manifest.
-9. Reuse a result only when its full identity still matches.
-
-A commit match alone is insufficient. Dirty content, staged content, commands, runtime, environment, provenance, and logs must also match.
-A screenshot failure does not invalidate a separate, unchanged persistence check.
-Repeat only the missing claim when the other identity checks still pass.
-Do not treat an installation failure as a successful test or a measured product failure.
-Report the affected scenario as `UNVERIFIED` with the reason.
-
-## Stack checker integration
-
-For each node, require exact equality between its worktree and `repository.realpath`.
-Require exact equality between its full head and `repository.commit`.
-Require checker `PASS` for that node's manifest.
-For every node `required_commands` entry, match the complete anchored scenario `command` object.
-Require its matrix row to report `PASS`, not `EXCLUDED`.
-Require the row's source identity to equal the complete repository identity hash.
-Require exact runtime and environment agreement with the node's persistent environment contract.
-For packaged checks, require an artifact and its source identity.
-For final-head and external dependency binding, use [publication evidence](publication-evidence.md).
-This companion record does not change the version 1 evidence schema.
-Never search a log or free-text field for a SHA.
-The stack checker must not label a reported command result as an independently measured execution.
+A `PASS` does not prove that a command ran or that a log is from a real test. It approves
+nothing: check the cited user message or policy before each action.

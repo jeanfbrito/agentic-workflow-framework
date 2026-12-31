@@ -1,12 +1,10 @@
-# Evidence for final publication heads
+# Evidence for the final commit
 
-Use `scripts/publication.py` beside the existing evidence checker.
-This opt-in contract leaves the version 1 evidence schema unchanged.
-It checks local final heads and declared external inputs. It never executes recorded commands or contacts a remote.
+`scripts/publication.py` binds an [evidence manifest](evidence.md) to the final commit and to
+the external inputs of its run. It reads local Git state only. It runs no recorded command and
+contacts no remote.
 
-## Requirements
-
-Create a separate requirements file before the verification run:
+Write the requirements before the run:
 
 ```json
 {
@@ -29,56 +27,45 @@ Create a separate requirements file before the verification run:
 }
 ```
 
-Choose source paths that cover the claim. For stack publication, include all tracked inputs as required by the stack checker.
-Dependencies use Git repository identity, including dirty bytes and staged entries.
-Include the checker, schema, runners, configuration, and libraries that the command actually uses.
-An empty dependency list explicitly declares that no external repository input is relevant.
-The checker cannot discover omitted dependencies or establish whether this declaration is complete.
-Non-Git dependencies still need artifact or environment evidence. This helper does not inspect package registries.
+- `source_paths` covers the claim. For a stack, include all tracked inputs that the stack
+  checker requires.
+- `dependencies` names each other Git repository that the command uses: checker, schema,
+  runners, configuration, libraries. An empty list says that there is none. The checker cannot
+  find one that you leave out, and it does not inspect package registries.
 
-## Capture, run, and seal
+## Capture, run, seal
 
-1. Create the final commit under the user's commit authorization.
-2. Capture identity before the test run:
+1. Create the final commit, when the user authorized it.
+2. Capture the state, and keep the hash of the snapshot on the card:
 
-```bash
-python3 -I <skill>/scripts/publication.py capture requirements.json > before.json
-shasum -a 256 before.json
-```
+   ```bash
+   python3 -I <skill>/scripts/publication.py capture requirements.json > before.json
+   shasum -a 256 before.json
+   ```
 
-3. Preserve that snapshot hash in the task card before running the checks.
-4. Execute the exact authorized test command through the project runner.
-5. Create a version 1 evidence manifest with the same node identity and source paths.
-6. Seal the result with the preserved hash:
+3. Run the exact test command with the project's runner.
+4. Write the evidence manifest with the same node identity and source paths.
+5. Seal and check:
 
-```bash
-python3 -I <skill>/scripts/publication.py seal before.json evidence.json \
-  --snapshot-sha256 <PRESERVED_HASH> > publication.json
-python3 -I <skill>/scripts/publication.py check publication.json
-```
+   ```bash
+   python3 -I <skill>/scripts/publication.py seal before.json evidence.json \
+     --snapshot-sha256 <PRESERVED_HASH> > publication.json
+   python3 -I <skill>/scripts/publication.py check publication.json
+   ```
 
-The scripts print JSON. The shell redirects output to the specified local files.
-Exit 0 means PASS, exit 1 means FAIL, and exit 2 means UNVERIFIED.
-Do not treat a failed seal's output as a publication record.
-Keep all records and logs outside measured source paths.
-Each node needs its own snapshot, evidence manifest, and publication record.
+Exit 0 is PASS, 1 is FAIL and 2 is UNVERIFIED. The output of a failed seal is not a record.
+Keep the records and logs outside the source paths. Each node of a stack has its own snapshot,
+manifest and record. Its optional `publication` field holds the absolute path of the record.
 
-A changed head, dependency, snapshot, or evidence file invalidates the binding.
-A new commit requires evidence tied to that commit, not a rewritten identity on an older result.
-If tests already ran without a snapshot, report that gap. Do not invent a pre-run capture.
-Run only the affected checks when earlier evidence remains valid under the existing identity rules.
+A changed commit, dependency, snapshot or manifest breaks the binding. A new commit needs new
+evidence. If the tests ran without a snapshot, report that gap and do not make a snapshot later.
 
-## Integration and limits
+For the split-pr-stack integration test, set `EVIDENCE_FRAMEWORK_ROOT` to the skill folder under
+test, not to the repository root. Record the variable in the scenario, and the framework as a
+dependency.
 
-Set `EVIDENCE_FRAMEWORK_ROOT` explicitly for the split-pr-stack integration test.
-Its value is the framework skill directory under test, not the repository root.
-Record that environment variable in the scenario. Record the selected framework as a dependency.
-The integration test fails when the variable is absent. It does not silently select another clone or skip the check.
-A stack node can set `publication` to its absolute publication record path.
-Existing nodes without that field retain the old behavior. Do not describe them as dependency-bound publication checks.
+## Limits
 
-This record is an integrity check, not a signature.
-Someone who rewrites the snapshot and trusted hash can change its history.
-The checker cannot prove that a log came from the recorded run.
-After an authorized push, compare the remote ref with the checked head separately.
-A local PASS does not prove remote delivery, CI success, or permission to publish.
+The record is an integrity check, not a signature. It does not prove that a log is from the
+recorded run. After an authorized push, compare the remote ref with the checked commit: a local
+PASS does not prove delivery or CI.

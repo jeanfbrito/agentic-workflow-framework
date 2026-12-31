@@ -1,23 +1,15 @@
 ---
-description: Initialize project task ledgers and known-issue records while preserving existing content.
+description: Initialize the project's task board, ledgers and known-issue record while preserving existing content.
 ---
 
-Initialize working state in the current project. Reuse the ledger formats linked
-from `AGENTIC.md`; preserve existing non-empty files.
+Create what is missing, and keep each existing file as it is:
 
-Create missing `.localdev/workflow/handoffs/`, `todo.md`,
-`blockers.md`, and `findings.md` with their corresponding headings. In a project with
-no git remote, create `done.md` too. Create
-`docs/KNOWN_ISSUES.md` with a heading and an entry-format comment covering status,
-workaround, affected files, and reference.
+- `.localdev/workflow/` with `todo.md`, `done.md`, `blockers.md` and `findings.md`, each with its heading only, and the
+  folder `handoffs/`.
+- `docs/KNOWN_ISSUES.md` with a heading and a comment that shows the entry format: status, workaround, affected files,
+  reference.
 
-For a git repository, ensure `.localdev/` is ignored and check that
-`docs/KNOWN_ISSUES.md` can be tracked. Report an existing ignore conflict rather
-than rewriting unrelated ignore rules.
+In a git repository, make sure that git ignores `.localdev/` and does not ignore `docs/KNOWN_ISSUES.md`. If the ignore
+rules conflict, report the conflict and do not rewrite them.
 
-When a project test command is already discoverable from maintained scripts or
-documentation, use that source for future completion criteria. Record a
-non-obvious invocation only if it would otherwise need rediscovery. No test
-runner or permission-mode change is part of ledger initialization.
-
-Report created paths, existing paths, and any unresolved setup constraint.
+Report what you created and what was there.

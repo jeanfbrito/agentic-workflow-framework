@@ -16,8 +16,12 @@ instructions come first. This framework adds no permissions.
 
 ## Operating mode
 
-- Handle bounded work directly. Keep a card for work that continues in another session. For architectural or risky
-  work, settle the design choices first and review the risky changes.
+- Handle bounded work directly. For architectural or risky work, settle the design choices first and review the
+  risky changes.
+- The cards in `.localdev/workflow/` are the project's kanban, and the main agent controls it. A task that waits is a
+  `## [todo] <task>` section in `todo.md`. Set it to `[doing]` when its work starts. When its DoD passes, move it to
+  `done.md` as `## YYYY-MM-DD HH:MM — <task>`. A small edit needs no card, but each task
+  that you give to a builder does. Give the builder its DoD: the checks that prove the task.
 - Delegate independent work when it helps, through a role, so cost is set once. `builder-fast`, `finder`, `watcher`,
   `tester` and `researcher` run on the cheapest tier. `builder-smart` takes changes with state, async order,
   several platforms or an open design choice, and public prose. `reviewer` and `auditor` run on the top tier. A loop
@@ -79,10 +83,10 @@ and its installed copy. Then see it act on a real case. Do not record the decisi
 
 Paths start at the folder of this file. Read only the one the task needs.
 
-- [Ledgers](skills/agentic-workflow/references/ledgers.md): cards, handoffs, blockers, findings and completion
-  entries in gitignored `.localdev/workflow/`. Lasting constraints go in `docs/KNOWN_ISSUES.md`.
+- [Ledgers](skills/agentic-workflow/references/ledgers.md): the board, cards, blockers, handoffs and the end of a
+  task, in gitignored `.localdev/workflow/`. Lasting constraints go in `docs/KNOWN_ISSUES.md`.
 - [Delegation](skills/agentic-workflow/references/delegation.md): ownership, retries and process lifetime of
   subagents.
 - [Evidence manifest](skills/agentic-workflow/references/evidence.md): for a delivery across scenarios or sessions.
   Run its checker before you report.
-- `/init-agentic`, `/handoff`: project state.
+- `/board`, `/handoff`, `/init-agentic`: project state.

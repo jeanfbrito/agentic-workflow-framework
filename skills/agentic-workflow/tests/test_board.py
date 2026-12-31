@@ -1,0 +1,118 @@
+"""Synthetic ledgers. No browser is opened."""
+
+import contextlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'board.py'
+spec = importlib.util.spec_from_file_location('board', SCRIPT)
+board = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(board)
+
+
+class BoardTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve() / 'proj'
+        self.write('todo.md', '# Todo\n')
+
+    def write(self, name, text, root=None):
+        path = (root or self.root) / board.WORKFLOW / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+    def cards(self):
+        return [card[:3] for card in board.collect(self.root)[0]]
+
+    def run_in(self, folder):
+        out = io.StringIO()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder)
+        with mock.patch.object(board.webbrowser, 'open') as opened, contextlib.redirect_stdout(out):
+            board.main()
+        opened.assert_called_once()
+        return out.getvalue()
+
+    def test_columns_keep_the_todo_order_and_skip_templates(self):
+        self.write('todo.md', '```\n## [todo] fenced\n```\n<!--\n## [todo] comment\n-->\n'
+                              '## [todo] First\n## [doing] Now\n## [todo] Second\n## Notes\n')
+        cards, untagged = board.collect(self.root)
+        self.assertEqual([card[:2] for card in cards], [('todo', 'First'), ('doing', 'Now'), ('todo', 'Second')])
+        self.assertEqual(untagged, ['Notes'])
+
+    def test_done_reads_each_heading_form_newest_first(self):
+        self.write('done.md', '# Done\n## 2026-01-02 03:04 — Old\n## [done] 2026-01-03 New\n## No date\n')
+        self.assertEqual(self.cards(), [('done', 'No date', ''), ('done', 'New', '2026-01-03'), ('done', 'Old', '2026-01-02')])
+        html = board.page('proj', [('', *board.collect(self.root))])
+        self.assertLess(html.index('New'), html.index('Old'))
+        self.assertLess(html.index('Old'), html.index('No date'))
+
+    def test_a_handoff_shows_only_when_no_card_names_it(self):
+        self.write('todo.md', '## [todo] A\n- Handoff: .localdev/workflow/handoffs/a.md\n')
+        self.write('handoffs/a.md', '# a\n')
+        self.write('handoffs/b.md', '# b\n')
+        self.assertEqual([card[1] for card in self.cards()], ['A', 'b (handoff with no card)'])
+
+    def test_a_handoff_name_inside_another_name_is_not_a_link(self):
+        self.write('todo.md', '## [todo] A\n- Handoff: handoffs/calendar-sync.md\n')
+        self.write('handoffs/calendar-sync.md', '# a\n')
+        self.write('handoffs/sync.md', '# b\n')
+        self.assertEqual([card[1] for card in self.cards()], ['A', 'sync (handoff with no card)'])
+
+    def test_a_fence_on_one_line_hides_no_card(self):
+        self.write('todo.md', '## [todo] A\n```npm test```\n## [doing] B\n')
+        self.assertEqual([card[1] for card in self.cards()], ['A', 'B'])
+
+    @unittest.skipIf(os.name == 'nt', 'needs a symlink')
+    def test_a_worktree_that_links_the_ledger_shows_it_once(self):
+        tree = self.root.parent / 'tree'
+        tree.mkdir()
+        (tree / '.localdev').symlink_to(self.root / '.localdev')
+        out = mock.Mock(stdout=f'worktree {self.root}\nworktree {tree}\n')
+        with mock.patch.object(board.subprocess, 'run', return_value=out):
+            self.assertEqual(len(board.ledger_folders(tree)[0]), 1)
+
+    def test_a_blocked_card_shows_what_it_waits_for(self):
+        self.write('todo.md', '## [blocked] A\n- Assignee: main-thread\n')
+        self.write('blockers.md', '# Active Blockers\n## 2026-01-01 10:00 — A\n- What I need: a decision\n')
+        self.assertIn('What I need: a decision', board.collect(self.root)[0][0][3])
+
+    def test_card_text_is_escaped(self):
+        self.write('todo.md', '## [todo] <script>x</script>\n<img src=x>\n')
+        html = board.page('proj', [('', *board.collect(self.root))])
+        self.assertNotIn('<script>', html)
+        self.assertNotIn('<img', html)
+
+    def test_a_subfolder_and_a_worktree_show_the_board_of_the_project(self):
+        self.write('todo.md', '## [todo] Main card\n')
+        git = ['git', '-C', str(self.root), '-c', 'user.name=T', '-c', 'user.email=t@example.invalid',
+               '-c', 'commit.gpgsign=false']
+        subprocess.run([*git, 'init', '-q'], check=True)
+        subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)
+        tree = self.root.parent / 'tree'
+        subprocess.run([*git, 'worktree', 'add', '-q', str(tree)], check=True, capture_output=True)
+        self.assertIn('Todo 1, Doing 0', self.run_in(tree))  # the worktree has no ledger of its own
+        self.write('todo.md', '## [doing] Tree card\n', tree)
+        (self.root / 'src').mkdir()
+        self.assertIn('Todo 1, Doing 1', self.run_in(self.root / 'src'))
+        html = (self.root / board.WORKFLOW / 'board.html').read_text(encoding='utf-8')
+        self.assertIn('Tree card<small>tree</small>', html)
+
+    def test_no_ledger_names_the_command_that_makes_one(self):
+        empty = self.root.parent / 'empty'
+        (empty / '.git').mkdir(parents=True)
+        os.chdir(empty)
+        self.addCleanup(os.chdir, SCRIPT.parent)
+        with self.assertRaisesRegex(SystemExit, 'init-agentic'):
+            board.main()
+
+
+if __name__ == '__main__':
+    unittest.main()

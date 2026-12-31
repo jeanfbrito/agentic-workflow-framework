@@ -375,7 +375,7 @@ mkdir -p "$TMPDIR_SA/.localdev/workflow"
 mkdir -p "$TMPDIR_SA/repo/src"
 
 # Positive fixture: [doing] card never touched, blockers/board mismatch,
-# 3 non-ledger files written, done.md stale (predates the transcript).
+# 3 non-ledger files written.
 cat > "$TMPDIR_SA/.localdev/workflow/todo.md" <<'EOF'
 # Todo
 
@@ -407,12 +407,12 @@ STOP_OUT=$(cd "$TMPDIR_SA" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-l
 
 AUDIT_FILE="$TMPDIR_SA/.localdev/workflow/_audit-pending.md"
 if [ -f "$AUDIT_FILE" ] \
-   && grep -q 'files changed but done.md' "$AUDIT_FILE" \
+   && ! grep -q 'no card moved' "$AUDIT_FILE" \
    && grep -q 'left \[doing\]' "$AUDIT_FILE" \
    && grep -q 'blockers.md has entries' "$AUDIT_FILE"; then
-  check "stop-ledger-audit.sh positive fixture: all 3 checks fire in _audit-pending.md" "$PASS"
+  check "stop-ledger-audit.sh positive fixture: the [doing] and blocker checks fire in _audit-pending.md" "$PASS"
 else
-  check "stop-ledger-audit.sh positive fixture: all 3 checks fire in _audit-pending.md" "$FAIL"
+  check "stop-ledger-audit.sh positive fixture: the [doing] and blocker checks fire in _audit-pending.md" "$FAIL"
 fi
 
 if [ -n "$STOP_OUT" ] && echo "$STOP_OUT" | python3 -m json.tool >/dev/null 2>&1; then
@@ -421,17 +421,43 @@ else
   check "stop-ledger-audit.sh positive fixture: stdout is valid JSON" "$FAIL"
 fi
 
-# With a git remote, the merged PRs are the record: the same session gets no done.md warning.
-TMPDIR_GR=$(mktemp -d)
-cp -R "$TMPDIR_SA/.localdev" "$TMPDIR_GR/" && rm -f "$TMPDIR_GR/.localdev/workflow/_audit-pending.md" "$TMPDIR_GR/.localdev/workflow/.audit-nag-state.json"
-git -C "$TMPDIR_GR" init -q && git -C "$TMPDIR_GR" remote add origin https://example.invalid/r.git
-GR_OUT=$(cd "$TMPDIR_GR" && echo "$STOP_JSON" | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
-if echo "$GR_OUT" | grep -q 'left \[doing\]' && ! echo "$GR_OUT" | grep -q 'done.md'; then
-  check "stop-ledger-audit.sh: a project with a git remote gets no done.md warning" "$PASS"
+# The same session, with no [doing] card: the work is not on the board.
+# board_case <todo.md text> <done.md time> <files|outside|builder> prints the hook output.
+board_case() {
+  local d
+  d=$(mktemp -d)
+  mkdir -p "$d/.localdev/workflow"
+  printf '# Todo\n%s\n' "$1" > "$d/.localdev/workflow/todo.md"
+  echo "# Done" > "$d/.localdev/workflow/done.md"
+  touch -t 202001010000 "$d/.localdev/workflow/todo.md"
+  touch -t "$2" "$d/.localdev/workflow/done.md"
+  python3 - "$d" "$3" > "$d/t.jsonl" <<'PYEOF'
+import json, sys
+root, kind = sys.argv[1:]
+if kind == "builder":
+    calls = [("Agent", {"subagent_type": "builder-fast", "prompt": "x"})]
+else:
+    calls = [("Write", {"file_path": f"{root if kind == 'files' else '/other-project'}/{n}.js"}) for n in "abc"]
+for name, value in calls:
+    print(json.dumps({"timestamp": "2026-08-09T03:00:00.000Z",
+                      "message": {"content": [{"type": "tool_use", "name": name, "input": value}]}}))
+PYEOF
+  (cd "$d" && python3 -c "import json,sys; print(json.dumps({'transcript_path': sys.argv[1]}))" "$d/t.jsonl" \
+    | bash "$SCRIPT_DIR/hooks/stop-ledger-audit.sh" 2>/dev/null)
+  rm -rf "$d"
+}
+if board_case '## [todo] Next' 202001010000 files | grep -q '3 files changed but no card moved' \
+   && board_case '' 202001010000 builder | grep -q 'builder task(s) started but no card moved'; then
+  check "stop-ledger-audit.sh: work or a builder task with no card on the board gets a warning" "$PASS"
 else
-  check "stop-ledger-audit.sh: a project with a git remote gets no done.md warning" "$FAIL"
+  check "stop-ledger-audit.sh: work or a builder task with no card on the board gets a warning" "$FAIL"
 fi
-rm -rf "$TMPDIR_GR"
+if [ -z "$(board_case '## [todo] Next' 209912310000 files)" ] \
+   && [ -z "$(board_case '## [todo] Next' 202001010000 outside)" ]; then
+  check "stop-ledger-audit.sh: a moved card, or files of another project, get no board warning" "$PASS"
+else
+  check "stop-ledger-audit.sh: a moved card, or files of another project, get no board warning" "$FAIL"
+fi
 
 # The same session stops again: it has the warnings already, so the same turn
 # gets nothing, and the pending file stays for the next session.

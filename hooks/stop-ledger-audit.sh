@@ -22,9 +22,9 @@ case "${BASH_SOURCE[0]}" in */* | *\\*) _agentic_lib="${BASH_SOURCE[0]%[/\\]*}/a
 #      `git rev-parse --short HEAD` (rate-limited)
 #   4. an open card marked `- Tier: full` and no decisions.tsv row stamped
 #      at/after the session's first transcript timestamp (rate-limited)
-#   5. the project has no git remote, >=3 non-ledger files were written this
-#      session AND done.md is stale (older than the first transcript
-#      timestamp, or absent)
+#   5. >=3 project files were written this session, or a builder subagent
+#      got a task, no card is [doing], AND no card moved (todo.md and done.md are older than the first
+#      transcript timestamp, or absent)
 #
 # Rate limit: each distinct warning goes to the same turn once per session
 # (payload session_id, else transcript_path). State lives in
@@ -75,17 +75,24 @@ def parse_iso(ts):
     return datetime.datetime.fromisoformat(ts).timestamp()
 
 
-def has_git_remote():
-    """With a remote, the merged PRs are the record of completed work."""
+def project_files(paths):
+    """The paths in the project: under the ledger's folder, or the git worktree of the session."""
+    roots = [os.getcwd()]
     try:
-        out = subprocess.run(["git", "remote"], capture_output=True, text=True, timeout=2)
+        roots.append(subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=2,
+            cwd=os.environ.get("AGENTIC_HOOK_CWD") or None,
+        ).stdout.strip())
     except Exception:
-        return False
-    return bool(out.stdout.strip())
+        pass
+    norm = lambda p: os.path.normcase(os.path.realpath(p)).replace("\\", "/").rstrip("/") + "/"
+    roots = [norm(r) for r in roots if r]
+    return [p for p in paths if any(norm(p).startswith(r) for r in roots)]
 
 
 def scan_transcript(transcript_path):
-    """Returns (written_files, todo_written, first_ts, parsed_any)."""
+    """Returns (written_files, todo_written, first_ts, parsed_any, builders)."""
+    builders = set()  # tool call ids: a transcript can hold the same call twice
     written_files = set()
     todo_written = False
     first_ts = None
@@ -122,6 +129,12 @@ def scan_transcript(transcript_path):
                     continue
                 if item.get("type") != "tool_use":
                     continue
+                if item.get("name") in ("Agent", "Task"):
+                    task = item.get("input")
+                    role = task.get("subagent_type") if isinstance(task, dict) else None
+                    if isinstance(role, str) and role.split(":")[-1].startswith("builder"):
+                        builders.add(item.get("id"))
+                    continue
                 if item.get("name") not in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
                     continue
                 tool_input = item.get("input")
@@ -141,7 +154,7 @@ def scan_transcript(transcript_path):
                     continue  # scratchpad writes don't count either (macOS, Linux)
                 written_files.add(norm)
 
-    return written_files, todo_written, first_ts, parsed_any
+    return written_files, todo_written, first_ts, parsed_any, len(builders)
 
 
 def main():
@@ -169,7 +182,7 @@ def main():
         return
 
     try:
-        written_files, todo_written, first_ts, parsed_any = scan_transcript(transcript_path)
+        written_files, todo_written, first_ts, parsed_any, builders = scan_transcript(transcript_path)
     except Exception:
         return  # never hard-fail on schema drift / IO errors
 
@@ -177,31 +190,6 @@ def main():
         return  # transcript was fully unreadable -- no signal, no warning
 
     candidates = []  # (rate-limit key, warning) for each problem that is true now
-
-    # Check 5 -- no git remote, >=3 non-ledger files written AND done.md stale.
-    if len(written_files) >= 3 and not has_git_remote():
-        done_path = os.path.join(WORKFLOW_DIR, "done.md")
-        done_mtime = None
-        if os.path.isfile(done_path):
-            try:
-                done_mtime = os.path.getmtime(done_path)
-            except Exception:
-                done_mtime = None
-        first_ts_epoch = None
-        if first_ts:
-            try:
-                first_ts_epoch = parse_iso(first_ts)
-            except Exception:
-                first_ts_epoch = None
-        stale = (done_mtime is None) or (
-            first_ts_epoch is not None and done_mtime < first_ts_epoch
-        )
-        if stale:
-            candidates.append((
-                "done-stale",
-                f"{len(written_files)} files changed but done.md has no new "
-                "entry — append the completion entry or write a handoff",
-            ))
 
     # Check 1 -- [doing] card(s) left open, todo.md never touched this session.
     # A session that wrote no files did no card work, so it gets no nag.
@@ -220,8 +208,26 @@ def main():
         candidates.append((
             "doing|" + "|".join(doing_titles),
             "card(s) left [doing]: " + ", ".join(doing_titles)
-            + " — remove it when it is done, mark [blocked] with a blockers.md entry, or hand off",
+            + " — move it to done.md when it is done, mark [blocked] with a blockers.md entry, or hand off",
         ))
+
+    # Check 5 -- >=3 project files written or a builder at work, but the board does not show it.
+    changed = project_files(written_files) if len(written_files) >= 3 else []
+    if (len(changed) >= 3 or builders) and first_ts and not doing_titles:
+        moved = False
+        for name in ("todo.md", "done.md"):
+            try:
+                if os.path.getmtime(os.path.join(WORKFLOW_DIR, name)) >= parse_iso(first_ts):
+                    moved = True
+            except OSError:
+                pass
+        if not moved:
+            candidates.append((
+                "no-card-moved",
+                (f"{len(changed)} files changed" if len(changed) >= 3 else f"{builders} builder task(s) started")
+                + " but no card moved on the board — "
+                "add a [doing] card to todo.md, or append the finished task to done.md",
+            ))
 
     # Check 2 -- blockers.md / todo.md [blocked] consistency, both directions.
     blockers_path = os.path.join(WORKFLOW_DIR, "blockers.md")

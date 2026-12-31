@@ -1,31 +1,23 @@
 ---
 name: "agentic-workflow"
-description: "Manage task ledgers, handoffs, and delegation for work spanning sessions or agents."
+description: "Manage the task board (kanban), handoffs, and delegation for work spanning sessions or agents."
 ---
 
 # Agentic Workflow
 
-Use the framework for work that needs continuity or agent coordination. A small,
-self-contained edit does not need a workflow pipeline.
+`AGENTIC.md` has the rules. If it is not in context, read the copy of this
+installation. In a global install, that is `~/.claude/AGENTIC.md`. In a plugin or a
+source checkout, it is `../../AGENTIC.md` from this folder.
 
-Reuse `AGENTIC.md` if it is already in context. Otherwise read the copy belonging
-to this installation: `../../AGENTIC.md` from the skill directory in a plugin or
-source checkout; `~/.claude/AGENTIC.md` in a global install. Do not substitute an
-unrelated global copy when using the plugin's own version.
+Read only the reference that the task needs:
 
-Read [references/ledgers.md](references/ledgers.md) when recording or resuming
-project work. Read [references/delegation.md](references/delegation.md) when
-delegation is useful.
-Read [references/evidence.md](references/evidence.md) for a delivery across scenarios or sessions.
-Preserve the original scenario IDs, action permissions, decisions, conflicts, and owners.
-Use `scripts/evidence.py check <manifest.json> --json` under `python3 -I` before reporting completion.
-The checker checks recorded coverage and current identity. It does not grant permission or judge logs.
-For final-head verification, use [publication evidence](references/publication-evidence.md).
-Capture the final node and external dependencies before the run. Seal the result only when those identities still match.
-Load only the relevant reference.
+- [Ledgers](references/ledgers.md): the board, cards, blockers, handoffs and the
+  end of a task. When the user asks to stop, to pause, or "how much until we can
+  stop", follow "Pause / stop" there.
+- [Delegation](references/delegation.md): before you give work to a subagent.
+- [Evidence](references/evidence.md): a delivery across scenarios or sessions. Run
+  its checker before you report completion.
+- [Publication evidence](references/publication-evidence.md): proof for the final
+  commit. Capture the state before the run.
 
-When the user asks to stop, pause, or "how much until we can stop", follow
-"Pause / stop" in `references/ledgers.md`.
-
-Complete the requested outcome and focused checks under existing authorization.
-Invoking this skill does not grant additional permissions or require delegation.
+This skill gives no permissions.
