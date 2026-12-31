@@ -10,7 +10,15 @@ Handle clear, bounded work directly. Add planning, continuity, and authorized
 delegation when they help the task. Continue through the requested outcome and
 focused checks without a routine planning approval or repeated test round.
 
-`AGENTIC.md` contains the shared guidance. Detailed
+Open work is a kanban. Each task is a card in `.localdev/workflow/`, and the main
+agent moves it through todo, doing, blocked and done. A subagent does the work of
+one card and does not edit the board. A small edit needs no card. `/board` shows
+the cards as a page.
+
+`AGENTIC.md` contains the shared guidance. It tells the agent to get your approval
+for a push, a PR, a comment, a message, deleted data and a release step, never to
+print a secret, and to report the progress of a long job. Your own instructions
+come first. Detailed
 [ledger formats](skills/agentic-workflow/references/ledgers.md) and
 [delegation mechanics](skills/agentic-workflow/references/delegation.md) are
 loaded only when needed. Skills have concise descriptions for their actual use
@@ -30,7 +38,7 @@ cases; file counts and ordinary engineering keywords do not force a pipeline.
   | SessionStart | `session-scan.sh` | Gives a budgeted digest of the ledger |
   | SessionStart | `skill-review-nudge.sh` | Starts the weekly skill measurement and points to a new report |
   | PreCompact | `pre-compact.sh` | Saves a snapshot of the in-flight cards |
-  | Stop | `stop-ledger-audit.sh` | Audits ledger hygiene. Each warning shows one time per session |
+  | Stop | `stop-ledger-audit.sh` | Audits the board: a `[doing]` card that the session did not update, a blocker with no card, a `Verified` commit that is not HEAD, a full-tier card with no decision row, or 3 or more changed files (or a builder task) with no card. Each warning shows one time per session |
   | Stop | `stall-advisor.sh` | Names a background command that wrote nothing for 5 minutes (`STALL_MINUTES`), once an hour |
   | UserPromptSubmit | `limit-phrase-advisor.sh` | Advises to save a limit that the user sets in chat to `.claude/rules/limits.md`, one time per session for the same text (opt-in: the file exists) |
   | SubagentStart | `subagent-limits.sh` | Adds `.claude/rules/limits.md` to the context of each subagent, of each type (opt-in: the file exists) |
@@ -90,13 +98,12 @@ in), after use in 2 or more weeks.
 
 ## Operational Tools
 
-This framework treats three external tools as first-class infrastructure:
+Some roles use these external tools:
 
-- **[context-mode](https://github.com/mksglu/context-mode)** — processing large searches, logs, and data; native reads and edits remain appropriate for patching.
-- **[context7](https://github.com/upstash/context7)** — primary documentation for uncertain or version-sensitive API and CLI behavior.
-- **[RTK](https://github.com/rtk-ai/rtk)** — token-filtered shell command proxy for routine ops.
+- **[context7](https://github.com/upstash/context7)** — primary documentation for uncertain or version-sensitive API and CLI behavior. The planner, auditor, researcher and both builders have it.
+- **[context-mode](https://github.com/mksglu/context-mode)** — the researcher indexes and searches long pages with it. No other role has it, because it cuts the long results of an agent that has one of its tools.
 
-These are not bundled. Report tool failures and any evidence gaps, then use an
+These are optional and not bundled. Report tool failures and any evidence gaps, then use an
 available, permitted alternative. Installing tools or expanding permissions is
 a separate task.
 
@@ -106,15 +113,16 @@ a separate task.
 
 **Option 0: Claude Code plugin marketplace (no cloning)**
 
-```sh
-/plugin add jeanfbrito/agentic-workflow-framework
+```text
+/plugin marketplace add jeanfbrito/agentic-workflow-framework
+/plugin install agentic-workflow-framework@agentic-workflow-framework
 ```
 
-Claude Code downloads, installs, and activates the framework automatically. Hooks, slash commands, agents, and skills are live immediately — no shell step required.
+Then run `/reload-plugins` or start a new session, which loads the hooks, slash commands, agents, and skills. No shell step is required.
 
 The plugin sandbox cannot edit `~/.claude/CLAUDE.md` or `settings.json`, so the plugin closes those two gaps with its own hooks:
 
-- **Always-on conventions**: a SessionStart hook injects `AGENTIC.md` into every session's context (it no-ops when the shell installer's `@AGENTIC.md` import is present, so nothing loads twice). The file arrives in parts, because Claude Code replaces a hook output over 10,000 characters with a short preview.
+- **Always-on conventions**: a SessionStart hook injects `AGENTIC.md` into every session's context (it no-ops when the shell installer's `@AGENTIC.md` import is present, so nothing loads twice). A file over 9,500 bytes arrives in parts, because Claude Code replaces a hook output over 10,000 characters with a short preview.
 - **Permissions**: a PreToolUse hook auto-allows Write/Edit on `.localdev/workflow/**` and `docs/KNOWN_ISSUES.md` of the current project, mirroring the permission globs `install.sh` grants. Symlinks are resolved first. All other paths follow the normal permission flow.
 
 Both paths land on the same conventions but wire them up differently: the plugin path relies on its own hooks (context injection, permission auto-allow) since it cannot touch `~/.claude/CLAUDE.md` or `settings.json`; the shell path instead writes the `@AGENTIC.md` import into `CLAUDE.md` and the permission globs directly into `settings.json`. Same end behavior via different mechanisms.
@@ -144,8 +152,9 @@ in place of `~/.claude/`. An option that the installer does not know stops it wi
 
 > The agent-driven self-installer has been retired (its embedded file copies drifted from the source of truth). Use the plugin marketplace path or the shell installer above.
 
-**Requirements:** bash, git, and Python 3.8 or later. `jq` is optional: without it, the
-test-run advisor hook stays silent and `verify.sh` marks its check as skipped.
+**Requirements:** bash, git, and Python 3.8 or later. `jq` is optional. Without it,
+`subagent-limits.sh`, `windows-shell-guard.sh` and each `*-advisor.sh` hook except
+`harness-leak-advisor.sh` stay silent.
 
 ### Windows
 
@@ -189,8 +198,8 @@ puts `~/bin` first on `PATH`. You can also turn off the alias in Settings > Apps
 app settings > App execution aliases.
 
 On macOS and Linux, none of this runs: `agentic-python.sh` does not change `python3` and
-starts no process, and the link install uses plain `ln -sfn`. CI runs `install.sh`, `verify.sh` and `uninstall.sh` on Ubuntu and
-on Windows.
+starts no process, and the link install uses plain `ln -sfn`. CI runs `install.sh`, `verify.sh` and `uninstall.sh` on Ubuntu,
+Windows and macOS.
 
 ---
 
@@ -212,7 +221,7 @@ main conversation's selected model or require delegation.
 - **Inherit** (rides the session model) -- Planner: the general. It plans and does not fight, on the model the session already runs.
 - **Fable** (strongest model) -- Auditor: the outside expert. The orchestrator calls it only after two failed approaches, so a stronger model diagnoses what the lower tier missed.
 - **Opus** -- Reviewer and builder-smart: the officers. The Reviewer is the quality gate on risky diffs. builder-smart takes the changes with state, async order, several platforms or an open design choice, the failed builder-fast attempts, and prose that goes to a public repo.
-- **Haiku** (fast model, effort high for builder-fast) -- builder-fast, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel. builder-fast takes small, clear fixes and repeated edits.
+- **Haiku** (fast model, effort high) -- builder-fast, Finder, Researcher, Tester, and Watcher: the soldiers and scouts. They are cheap, and many run in parallel. builder-fast takes small, clear fixes and repeated edits.
 - **Sonnet** -- no role. In the 2026-10 A/B below, Haiku and Opus did better than Sonnet in this framework.
 
 Why these tiers (prices as of 2026-10): subagent spend is mostly cached input,
@@ -263,13 +272,14 @@ When a new model generation arrives, measure before you change a role:
 
 ```
 project-root/
-├── .localdev/                      # add to .gitignore (not auto-ignored)
+├── .localdev/                      # /init-agentic makes sure that git ignores it
 │   └── workflow/
 │       ├── todo.md                 # open cards of the kanban: [todo], [doing], [blocked]
 │       ├── done.md                 # completed cards
 │       ├── board.html              # the page that /board writes
-│       ├── blockers.md             # unresolved ambiguity (halts work)
-│       ├── findings.md             # ephemeral intra-session discoveries
+│       ├── blockers.md             # decisions or external changes that a card waits for
+│       ├── findings.md             # temporary evidence that other work needs
+│       ├── decisions.tsv           # choices of a full-tier or unattended run
 │       └── handoffs/
 │           └── <task-name>.md      # cross-session continuation
 └── docs/
@@ -285,13 +295,13 @@ project-root/
 | `/agentic <task> [--tier=trivial\|medium\|full]` | Front door for any non-trivial task. Tier is inferred automatically. |
 | `/init-agentic` | Scaffold `.localdev/workflow/` + `docs/KNOWN_ISSUES.md` in the current project. |
 | `/handoff <task-name>` | Write a cross-session handoff from current session context. |
-| `/board` | Show the project's cards as a kanban page: todo, doing, blocked and done. The agents move the cards as they work. |
+| `/board` | Show the cards of the project and its git worktrees as a kanban page: todo, doing, blocked and done. The agents move the cards as they work. |
 
 ---
 
 ## Customizing
 
-Edit `AGENTIC.md` or any agent/command file in this repo, then re-run `install.sh`. The installer is idempotent. It overwrites the framework files and replaces the framework's own `settings.json` hook entries. It keeps the `CLAUDE.md` content and the hook entries of other tools. To add a hook, put the file in `hooks/`, add a row to `HOOKS` in `scripts/agentic-settings.py`, and add the same hook to `.claude-plugin/plugin.json`. `verify.sh` fails when the two lists differ.
+Edit `AGENTIC.md` or any agent/command file in this repo. A link install uses the edit at once. After you add or remove a file, or with a `--copy` install, run `install.sh` again. The installer is idempotent. It overwrites the framework files and replaces the framework's own `settings.json` hook entries. It keeps the `CLAUDE.md` content and the hook entries of other tools. To add a hook, put the file in `hooks/`, add a row to `HOOKS` in `scripts/agentic-settings.py`, and add the same hook to `.claude-plugin/plugin.json`. `verify.sh` fails when the two lists differ.
 
 ---
 
